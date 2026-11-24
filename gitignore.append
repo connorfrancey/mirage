@@ -1,0 +1,4 @@
+
+# mirage-dev runtime state
+.mirage-dev/
+hardware-report/
