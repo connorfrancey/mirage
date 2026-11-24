@@ -20,3 +20,23 @@ __pycache__/
 # .NET build output (managed/, C# example mods)
 **/obj/
 **/bin/
+
+
+# mirage-dev runtime state
+.mirage-dev/
+hardware-report/
+
+# Stuff on my machine you dont need
+/opencode.json
+/opencode.jsonc
+/OFFLINE.md
+/mirage-dev.toml
+/.mcp.json
+/ai/
+/.opencode/
+/.serena/
+/.deja/
+/.codex/
+/.claude/
+/.claude/
+/.vscode/

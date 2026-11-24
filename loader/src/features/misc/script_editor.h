@@ -11,16 +11,20 @@
 
 namespace script_editor
 {
-	// The .lua files of loaded mod `modId`, relative to its folder ("main.lua", "lib/util.lua")
-	std::vector<std::string> Files(const std::string& modId);
-	// `file` of `modId` opened. False if it can't be read.
-	bool Open(const std::string& modId, const std::string& file);
-	std::string Text();
-	void SetText(const std::string& text);
-	// Written back to the file. False if it can't be written.
-	bool Save();
-	// The line (1-based) the open mod's load error names in the open file, 0 if none
-	int ErrorLine();
+    // The .lua files of loaded mod `modId`, relative to its folder ("main.lua", "lib/util.lua")
+    std::vector<std::string> Files(const std::string& modId);
+    // `file` of `modId` opened. False if it can't be read.
+    bool Open(const std::string& modId, const std::string& file);
+    std::string Text();
+    void SetText(const std::string& text);
+    // Selects and scrolls to `line` (1-based) in the open file
+    void Goto(int line);
+    // True if the buffer has unsaved edits
+    bool Dirty();
+    // Written back to the file (temp file + rename). False if it can't be written.
+    bool Save();
+    // The line (1-based) the open mod's load error names in the open file, 0 if none
+    int ErrorLine();
 
-	unsigned long long Frames();
+    unsigned long long Frames();
 }

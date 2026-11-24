@@ -7,3 +7,5 @@
 - Engine types live in the generated `Classes` namespace. Change `tools/sdkgen` and run `uv run mirage sdk` to regenerate when layouts or emitter behavior change. Check both runtime reflection and generated ABI checks. [SDK generation](../tools/sdkgen/main.cpp), [generated checks](../sdk/src/Checks.cpp)
 
 Mod-level function hooks, injected bytecode, and class compilation are covered in [scripting](scripting.md).
+
+The Object Inspector turns validated runtime handles into game-thread snapshots. Its property reads are bounded by the live layout and current page, and its edits use guarded restoration callbacks in the runtime change log. [Implementation](../loader/src/features/misc/object_inspector.cpp) · [Guide](../docs/object-inspector.md)

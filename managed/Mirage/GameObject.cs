@@ -35,6 +35,18 @@ namespace Mirage
         /// <summary>"TdGame.Default__TdPawn", "Class Engine.Actor"</summary>
         public static GameObject Find(string fullName) => new(Bridge.Api->object_find(Utf8.Intern(fullName)));
 
+        /// <summary>Find the unique live actor matching a class and tag on the game thread.</summary>
+        public static GameObject FindActor(string className, string tag)
+        {
+            var query = new MirageActorQuery {
+                size = (uint)sizeof(MirageActorQuery),
+                class_name = Utf8.Intern(className),
+                tag = Utf8.Intern(tag),
+            };
+            void* actor = null;
+            return Bridge.Api->actors_query(&query, &actor, 1) == 1 ? new GameObject(actor) : default;
+        }
+
         public string Name
         {
             get
@@ -92,6 +104,27 @@ namespace Mirage
         public bool SetFloat(string path, float f) => Set(path, Value.From(f));
         public bool SetInt(string path, int i) => Set(path, Value.From(i));
         public bool SetBool(string path, bool b) => Set(path, Value.From(b));
+
+        /// <summary>Call an UnrealScript function on the game thread, with inputs named by reflected parameter path.</summary>
+        public bool TryCall(string name, out Value result, params (string Path, Value Value)[] inputs)
+        {
+            result = default;
+            if (Handle == null) return false;
+            void* call = Bridge.Api->call_begin(Handle, Utf8.Intern(name));
+            if (call == null) return false;
+            try {
+                foreach (var (path, value) in inputs) {
+                    var native = value.ToNative();
+                    if (Bridge.Api->call_set(call, Utf8.Intern(path), &native) == 0) return false;
+                }
+                if (Bridge.Api->call_invoke(call) == 0) return false;
+                MirageValue output;
+                if (Bridge.Api->call_get(call, Utf8.Intern("ReturnValue"), &output) != 0) result = new Value(output);
+                return true;
+            } finally {
+                Bridge.Api->call_end(call);
+            }
+        }
 
         public bool Equals(GameObject other) => Handle == other.Handle;
         public override bool Equals(object? obj) => obj is GameObject o && Equals(o);

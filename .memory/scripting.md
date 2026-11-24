@@ -6,3 +6,5 @@
 - UnrealScript classes use `class_source` and `classes`; UnrealLib compiles source that the game then loads. Function hooks, script patches, injected calls, and registered natives have distinct owners. Check composition and undo ordering before combining them. [Class pipeline](../loader/src/runtime/class_source.h), [classes guide](../docs/mod-classes.md), [hooks](../loader/src/runtime/fhooks.h), [injection](../loader/src/runtime/inject.h), [patches](../loader/src/runtime/script_patch.h), [natives](../loader/src/runtime/natives.h)
 
 Use the [API reference](../docs/api-reference.md) and [authoring guide](../docs/mod-authoring-ai.md) for syntax and examples. Use [engine integration](unreal-engine.md) when tracing a wrapper into UE3.
+
+The live REPL uses an independent, budgeted Lua state on the game thread. It exposes object selectors and guarded property access, with one undo transaction per writing command. The opt-in Win32 pipe queues the same command as the in-game Console. [Runtime](../loader/src/runtime/mod_lua.cpp) · [Pipe](../loader/src/features/misc/repl_pipe.cpp)

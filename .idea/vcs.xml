@@ -2,6 +2,10 @@
 <project version="4">
   <component name="VcsDirectoryMappings">
     <mapping directory="" vcs="Git" />
+    <mapping directory="$USER_HOME$/.cache/CPM_SOURCE_CACHE/toml11/685e/docs/themes/hugo-book" vcs="Git" />
+    <mapping directory="$USER_HOME$/.cache/CPM_SOURCE_CACHE/toml11/685e/tests/extlib/doctest" vcs="Git" />
+    <mapping directory="$USER_HOME$/.cache/CPM_SOURCE_CACHE/toml11/685e/tests/extlib/json" vcs="Git" />
+    <mapping directory="$USER_HOME$/.cache/CPM_SOURCE_CACHE/zydis/5a70/dependencies/zycore" vcs="Git" />
     <mapping directory="$PROJECT_DIR$" vcs="Git" />
   </component>
 </project>

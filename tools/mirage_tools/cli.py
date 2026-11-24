@@ -42,6 +42,7 @@ from rich.console import Console
 from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
+from mirage_apigen.cli import api as api_commands
 
 from . import build as b
 from . import example_mods as em
@@ -71,8 +72,8 @@ THIRD_PARTY = [
     ("{fmt} (bundled with spdlog)", "text formatting", "https://github.com/fmtlib/fmt", "spdlog",
      ["include/spdlog/fmt/bundled/fmt.license.rst", "include/spdlog/fmt/bundled/LICENSE.rst"]),
     ("Zstandard", "compressing old logs", "https://github.com/facebook/zstd", "zstd", ["LICENSE"]),
-    ("JSON for Modern C++", "settings and macro files", "https://github.com/nlohmann/json", "nlohmann_json",
-     ["LICENSE.MIT", "LICENSE"]),
+    ("Glaze", "settings, caches and every JSON file", "https://github.com/stephenberry/glaze", "glaze",
+     ["LICENSE"]),
     ("imgui-filebrowser", "the file browser", "https://github.com/AirGuanZ/imgui-filebrowser", "imgui_filebrowser",
      ["LICENSE", "LICENSE.txt"]),
 ]
@@ -322,6 +323,7 @@ def cli(ctx: click.Context, refresh_env: bool, dev: bool | None, copy_info: bool
     """Build, test, install and package Mirage.
 
     Run it without a command for an interactive menu.
+    Run `mirage --developer --help` for the developer workflow commands.
     """
     ctx.ensure_object(dict)["refresh"] = refresh_env
     ctx.obj["dev"] = dev
@@ -843,11 +845,13 @@ def model(ctx: click.Context, model_file: Path, as_json: bool, strict: bool, con
 @click.option("--no-build", is_flag=True, help="Run mirage_sdkgen as it was last built.")
 @click.option("--no-check", is_flag=True, help="Don't compile the generated SDK afterwards (its layout checks).")
 @click.option("--no-report", is_flag=True, help="Don't compare with the old (mmultiplayer) SDK.")
+@click.option("--metadata", type=click.Path(dir_okay=False, path_type=Path),
+              help="Export merged SDK metadata JSON without regenerating headers.")
 @click.argument("sdkgen_args", nargs=-1, type=click.UNPROCESSED)
 @verbose_option
 @click.pass_context
 def sdk(ctx: click.Context, config: str, no_build: bool, no_check: bool, no_report: bool,
-        sdkgen_args: tuple[str, ...], verbose: bool) -> None:
+        metadata: Path | None, sdkgen_args: tuple[str, ...], verbose: bool) -> None:
     """Generate the Mirage SDK (sdk/) from the game's packages with mirage_sdkgen, then compile it.
 
     Settings are in tools/sdkgen/sdkgen.toml; SDKGEN_ARGS go to mirage_sdkgen (after --, e.g. `mirage sdk --
@@ -863,19 +867,253 @@ def sdk(ctx: click.Context, config: str, no_build: bool, no_check: bool, no_repo
         console.print(f"[red]{exe} not found[/]: build it first (without --no-build).")
         ctx.exit(1)
     args = [str(exe)]
+    if metadata is not None:
+        metadata = metadata.resolve()
+        metadata.parent.mkdir(parents=True, exist_ok=True)
+        args += ["--metadata-only", str(metadata)]
     old = b.cache_value(config, "CPM_PACKAGE_mmultiplayer_SOURCE_DIR")
     if not no_report and old and (Path(old) / "Client" / "sdk").is_dir():
         args += ["--old-sdk", str(Path(old) / "Client" / "sdk")]
     console.rule("mirage_sdkgen")
     if subprocess.run([*args, *sdkgen_args], cwd=ROOT).returncode != 0:
         ctx.exit(1)
-    if no_check:
+    if no_check or metadata is not None or "--metadata-only" in sdkgen_args:
         return
     # The SDK's CMakeLists is picked up by tools/sdkgen when it exists: configure again the first time
     console.rule("Compiling the SDK (every offset and size is a static_assert)")
     result = b.configure(console, _toolchain(ctx), config, verbose=verbose)
     if result.returncode != 0 or _build(ctx, config, ("mirage_sdk",), verbose=verbose).returncode != 0:
         ctx.exit(1)
+
+
+@cli.command("repl")
+@click.option("--pid", type=click.IntRange(min=1), help="Mirror's Edge process ID (automatic when one is running).")
+@click.option("--eval", "expression", help="Evaluate a single Lua command and exit.")
+@click.pass_context
+def repl(ctx: click.Context, pid: int | None, expression: str | None) -> None:
+    """Connect to the opt-in console in a running Mirror's Edge process."""
+    from . import repl as terminal
+
+    ctx.exit(terminal.run(pid, expression))
+
+
+@cli.command("inspect-diff")
+@click.argument("before", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.argument("after", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+def inspect_diff(before: Path, after: Path) -> None:
+    """Compare two Object Inspector JSON dumps by property path."""
+    import json
+
+    def read_dump(path: Path) -> dict:
+        try:
+            dump = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise click.ClickException(f"{path}: {exc}") from exc
+        if not isinstance(dump, dict) or not isinstance(dump.get("properties"), dict):
+            raise click.ClickException(f"{path}: expected an Object Inspector dump with a properties object")
+        return dump
+
+    old, new = read_dump(before), read_dump(after)
+    for key in ("object", "class_chain"):
+        if old.get(key) != new.get(key):
+            click.echo(f"~ {key}: {old.get(key)} -> {new.get(key)}")
+    left, right = old["properties"], new["properties"]
+    for key in sorted(left.keys() | right.keys()):
+        if key not in left:
+            click.echo(f"+ {key}: {json.dumps(right[key], ensure_ascii=False)}")
+        elif key not in right:
+            click.echo(f"- {key}: {json.dumps(left[key], ensure_ascii=False)}")
+        elif left[key] != right[key]:
+            click.echo(f"~ {key}: {json.dumps(left[key], ensure_ascii=False)} -> {json.dumps(right[key], ensure_ascii=False)}")
+    if old == new:
+        click.echo("No differences.")
+
+
+@cli.command("sdk-browse")
+@click.argument("query", required=False)
+@click.option("-m", "--members", is_flag=True, help="Find fields and functions by name in every type instead.")
+@click.option("-i", "--inherited", is_flag=True, help="Also the fields of what the type extends, by offset.")
+@click.option("-f", "--functions", is_flag=True, help="List the type's functions too.")
+@click.option("-g", "--gui", is_flag=True, help="Open the SDK browser window (PyQt6), at QUERY if given.")
+@click.option("--api-output", type=click.Path(file_okay=False, path_type=Path),
+              help="Read API generation metadata from this directory in the SDK browser.")
+@click.pass_context
+def sdk_browse(ctx: click.Context, query: str | None, members: bool, inherited: bool, functions: bool, gui: bool,
+               api_output: Path | None) -> None:
+    """Browse the generated SDK (sdk/include/sdk): a type's layout, or the types and members matching QUERY.
+
+    QUERY is a C++ name (ATdPawn), an UnrealScript name (TdPawn) or a path (TdGame.TdPawn); a single match is shown
+    whole (offsets, sizes, types, flags, what it extends), several are listed. Type::Member finds a member on its
+    declaring type. --gui opens a window instead.
+    """
+    if gui:
+        from . import sdkbrowse_gui
+        ctx.exit(sdkbrowse_gui.run(query, api_output))
+    if not query:
+        raise click.UsageError("QUERY is needed without --gui")
+    from . import sdkbrowse as sb
+
+    types = sb.load()
+    if not types:
+        console.print(f"[red]No SDK headers in {sb.SDK_DIR}[/] (run `mirage sdk`)")
+        raise SystemExit(1)
+
+    if members or sb.QUALIFIED_MEMBER.fullmatch(query):
+        found = sb.find_members(types, query)
+        table = Table("Type", "Member", "Offset", "Type / signature", box=None)
+        for column in table.columns[:3]:
+            column.no_wrap = True
+        for t, m in found[:300]:
+            if isinstance(m, sb.Field):
+                table.add_row(t.cpp, m.name, f"0x{m.offset:04X}", escape(m.type))
+            else:
+                table.add_row(t.cpp, sb.function_name(m), "", escape(m))
+        console.print(table)
+        console.print(f"[dim]{len(found)} member(s){' (the first 300)' if len(found) > 300 else ''}[/]")
+        return
+
+    found = sb.find(types, query)
+    if not found:
+        console.print(f"[yellow]No type matches '{escape(query)}'[/] (try -m to search members)")
+        raise SystemExit(1)
+    if len(found) > 1:
+        table = Table("Kind", "C++", "Path", "Size", "Where", box=None)
+        for t in found[:300]:
+            table.add_row(t.kind, t.cpp, t.path, f"0x{t.size:04X}" if t.size is not None else "", f"{t.file}:{t.line}")
+        console.print(table)
+        console.print(f"[dim]{len(found)} type(s){' (the first 300)' if len(found) > 300 else ''}; name one to see it[/]")
+        return
+
+    t = found[0]
+    size = f", 0x{t.size:04X} bytes" if t.size is not None else ""
+    console.print(f"[bold]{t.kind} {t.path}[/] ({t.cpp}{size})  [dim]sdk/include/sdk/{t.file}:{t.line}[/]")
+    if t.kind == "Enum":
+        for name, value in t.values:
+            console.print(f"  {value:>4}  {name}")
+        return
+    bases = sb.chain(types, t)
+    if len(bases) > 1:
+        console.print("[dim]" + " > ".join(b_.cpp for b_ in bases) + "[/]")
+    table = Table("Offset", "Size", "Type", "Name", "Flags", *(["From"] if inherited else []), box=None)
+    table.columns[2].no_wrap = True
+    rows = [(f, b_) for b_ in (bases if inherited else [t]) for f in b_.fields]
+    for f, b_ in sorted(rows, key=lambda r: r[0].offset):
+        table.add_row(f"0x{f.offset:04X}", f"0x{f.size:X}", escape(f.type), f.name, f"[dim]{escape(f.annotations)}[/]",
+                      *([b_.cpp] if inherited else []))
+    console.print(table)
+    if functions:
+        for fn in t.functions:
+            console.print("  " + escape(fn))
+    console.print(f"[dim]{len(rows)} field(s), {len(t.functions)} function(s)"
+                  f"{'' if functions else ' (-f lists them)'}{'' if inherited else '; -i adds inherited fields'}[/]")
+
+
+INDEX_DB = ROOT / "build" / "content-index.sqlite"
+
+
+@cli.command("index")
+@config_option
+@click.argument("pattern", required=False)
+@click.option("--class", "cls", help="Only objects of this class (e.g. Material, PortalTeleporter).")
+@click.option("--sql", help="Run this SQL on the table objects(package, path, class, outer, size) instead.")
+@click.option("--limit", default=50, show_default=True, help="Rows to show.")
+@click.option("--rebuild", is_flag=True, help="Index the game's packages again.")
+@verbose_option
+@click.pass_context
+def index(ctx: click.Context, config: str, pattern: str | None, cls: str | None, sql: str | None, limit: int,
+          rebuild: bool, verbose: bool) -> None:
+    """Search every object in the game's cooked packages (built once into build/content-index.sqlite by mirage_index).
+
+    `mirage index portal` finds paths containing "portal"; `mirage index --class TextureSampleParameter2D`;
+    `mirage index --sql "select outer from objects where class = 'MaterialExpressionScreenPosition'"`.
+    """
+    import sqlite3
+
+    if rebuild or not INDEX_DB.exists():
+        game = _find_game_dir()
+        cooked = game.parent / "TdGame" / "CookedPC" if game else None
+        if not cooked or not cooked.is_dir():
+            console.print("[red]The game's TdGame/CookedPC wasn't found[/].")
+            ctx.exit(1)
+        _enable_parts(ctx, config, ["sdkgen"], verbose)
+        if _build(ctx, config, ("mirage_index",), verbose=verbose).returncode != 0:
+            ctx.exit(1)
+        tsv = b.build_dir(config) / "content-index.tsv"
+        console.rule(f"Indexing {cooked}")
+        if subprocess.run([str(_artifact(config, "bin/mirage_index.exe")), str(cooked), str(tsv)]).returncode != 0:
+            ctx.exit(1)
+        INDEX_DB.parent.mkdir(exist_ok=True)
+        INDEX_DB.unlink(missing_ok=True)
+        with sqlite3.connect(INDEX_DB) as db, tsv.open(encoding="utf-8", errors="replace") as rows:
+            db.execute("create table objects(package text, path text, class text, outer text, size integer)")
+            db.executemany("insert into objects values (?, ?, ?, ?, ?)",
+                           (line.rstrip("\n").split("\t") for line in rows if line.count("\t") == 4))
+            db.execute("create index objects_class on objects(class)")
+            db.execute("create index objects_outer on objects(outer)")
+        console.print(f"Index: {INDEX_DB.relative_to(ROOT)}")
+
+    query, args = sql, ()
+    if not query:
+        where = [w for w, on in (("path like ?", pattern), ("class = ?", cls)) if on]
+        args = tuple(v for v in (f"%{pattern}%" if pattern else None, cls) if v)
+        query = "select package, path, class, size from objects" + (" where " + " and ".join(where) if where else "")
+        if not where and not rebuild:
+            query = "select class, count(*) n from objects group by class order by n desc"
+    with sqlite3.connect(INDEX_DB) as db:
+        cursor = db.execute(query, args)
+        table = Table(*[d[0] for d in cursor.description])
+        rows = cursor.fetchmany(limit)
+        for row in rows:
+            table.add_row(*(str(v) for v in row))
+    console.print(table)
+    if len(rows) == limit:
+        console.print(f"(first {limit} rows: --limit for more)")
+
+
+ASSET_DB = ROOT / "build" / "asset-catalog.sqlite"
+
+
+@cli.command("assets")
+@config_option
+@click.argument("query", required=False)
+@click.option("--rebuild", is_flag=True, help="Read the game's assets again (after a game update).")
+@verbose_option
+@click.pass_context
+def assets(ctx: click.Context, config: str, query: str | None, rebuild: bool, verbose: bool) -> None:
+    """Browse the game's textures, sounds, meshes, animations and materials in a window, with their details.
+
+    The catalog is built once by mirage_assets (a few minutes) into build/asset-catalog.sqlite; previews (a texture's
+    image, a sound) are made when an asset is picked, into build/asset-previews. QUERY fills the search. Export CSV
+    saves all matches for the current search and filters.
+    """
+    game = _find_game_dir()
+    cooked = game.parent / "TdGame" / "CookedPC" if game else None
+    if not cooked or not cooked.is_dir():
+        console.print("[red]The game's TdGame/CookedPC wasn't found[/].")
+        ctx.exit(1)
+    tool = _artifact(config, "bin/mirage_assets.exe")
+    source = ROOT / "tools" / "sdkgen" / "assets.cpp"
+    tool_stale = not tool.exists() or (source.is_file() and source.stat().st_mtime_ns > tool.stat().st_mtime_ns)
+    if rebuild or not ASSET_DB.exists() or tool_stale:
+        _enable_parts(ctx, config, ["sdkgen"], verbose)
+        if _build(ctx, config, ("mirage_assets",), verbose=verbose).returncode != 0:
+            ctx.exit(1)
+    if rebuild or not ASSET_DB.exists():
+        from .asset_browser import load_catalog
+        jsonl = b.build_dir(config) / "asset-catalog.jsonl"
+        console.rule(f"Reading the assets of {cooked}")
+        if subprocess.run([str(tool), "catalog", str(cooked), str(jsonl)]).returncode != 0:
+            ctx.exit(1)
+        ASSET_DB.parent.mkdir(exist_ok=True)
+        try:
+            console.print(f"{load_catalog(jsonl, ASSET_DB):,} assets in {ASSET_DB.relative_to(ROOT)}")
+        except PermissionError:
+            console.print(f"[red]{ASSET_DB.relative_to(ROOT)} is open in an asset window[/]: close it and run "
+                          "`mirage assets --rebuild` again.")
+            ctx.exit(1)
+        shutil.rmtree(ROOT / "build" / "asset-previews", ignore_errors=True)   # Made from the old catalog's packages
+    from .asset_browser import run
+    ctx.exit(run(ASSET_DB, tool, cooked, ROOT / "build" / "asset-previews", query))
 
 
 def _remove_build_dir(config: str) -> None:
@@ -1420,6 +1658,9 @@ def _find_game_dir():
 
 _modtools.register(cli, console, _toolchain, _find_game_dir)
 
+from . import aitools as _aitools   # noqa: E402 - registers `mirage ai ...` (the AI workflow in ai/)
+_aitools.register(cli, console)
+
 
 def _early_dev_flag(argv: list[str]) -> None:
     """--dev / --no-dev before the command: developer mode has to be known before the commands are set up (it shows
@@ -1437,19 +1678,27 @@ def _early_dev_flag(argv: list[str]) -> None:
 # the game runs in Proton: install with install.sh, test with game-test.
 _WINDOWS_ONLY = {"verbose-build", "install-game", "uninstall-game", "launch", "dev-test", "package", "minimal"}
 
+cli.add_command(api_commands)
+
 
 def main() -> None:
+    args = sys.argv[1:]
+    if args[:1] == ["--developer"]:
+        from mirage_dev.__main__ import main as developer_main
+
+        sys.exit(developer_main(args[1:] or ["--help"], prog="mirage --developer"))
+
     if sys.platform != "win32" and not sys.platform.startswith("linux"):
         Console(stderr=True).print("[red]This project builds on Windows and Linux (see docs/linux-development.md).[/]")
         sys.exit(2)
     if sys.platform != "win32":
-        command = next((a for a in sys.argv[1:] if not a.startswith("-")), "")
+        command = next((a for a in args if not a.startswith("-")), "")
         if command in _WINDOWS_ONLY:
             Console(stderr=True).print(f"[red]`mirage {command}` needs Windows.[/] On Linux: build, test, errors and "
                                        "game-test work; install into the game with install.sh (see "
                                        "docs/linux-development.md).")
             sys.exit(2)
-    _early_dev_flag(sys.argv[1:])
+    _early_dev_flag(args)
     if _devmode.enabled():
         _devmode.setup(console)
     cli(obj={})

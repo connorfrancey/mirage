@@ -40,14 +40,6 @@ namespace mirage::lua
 							 "_G.load = function(chunk, name, _, env) return load(chunk, name, 't', env) end");
 		}
 
-		std::string ToText(lua_State* L, int index)
-		{
-			std::size_t len = 0;
-			const char* s = luaL_tolstring(L, index, &len);		// Pushes the text
-			std::string out(s ? s : "", len);
-			lua_pop(L, 1);
-			return out;
-		}
 	}
 
 	State::State(std::size_t memoryLimit, std::uint64_t instructionBudget) : limit_(memoryLimit), budget_(instructionBudget)
@@ -103,9 +95,19 @@ namespace mirage::lua
 		int status = luaL_loadbufferx(L_, code.data(), code.size(), name.c_str(), "t");		// Text only, no bytecode
 		if (status == LUA_OK) status = lua_pcall(L_, 0, 1, 0);
 		if (status == LUA_OK) {
-			r.ok = true;
-			if (!lua_isnil(L_, -1)) r.value = ToText(L_, -1);
-		} else {
+			if (!lua_isnil(L_, -1)) {
+				lua_pushcfunction(L_, [](lua_State* state) -> int { luaL_tolstring(state, 1, nullptr); return 1; });
+				lua_insert(L_, -2);
+				status = lua_pcall(L_, 1, 1, 0);
+				if (status == LUA_OK) {
+					std::size_t size = 0;
+					const char* text = lua_tolstring(L_, -1, &size);
+					r.value.assign(text, size);
+				}
+			}
+			r.ok = status == LUA_OK;
+		}
+		if (status != LUA_OK) {
 			r.error = lua_type(L_, -1) == LUA_TSTRING ? lua_tostring(L_, -1)
 					: status == LUA_ERRMEM ? std::string("not enough memory")
 					: "error (" + std::to_string(status) + ")";

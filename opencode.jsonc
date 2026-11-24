@@ -1,0 +1,28 @@
+
+{
+	"$schema": "https://opencode.ai/config.json",
+	"model": "ollama/qwen3.5:9b",
+	"mcp": {
+		"servers": {
+			"ghidra": {
+				"type": "local",
+				"command": [
+					"C:\\Users\\Cryptigo\\.local\\bin\\bridge-mcp-ghidra.exe"
+				],
+				"enabled": true
+			}
+		}
+	},
+	"permission": {
+		"edit": "allow",
+		"bash": "ask",
+		"webfetch": "ask",
+		"websearch": "ask"
+	},
+	"compaction": {
+		"auto": true,
+		"keep": {
+			"tokens": 12000
+		}
+	}
+}

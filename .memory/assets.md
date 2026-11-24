@@ -9,6 +9,12 @@
 
 ## Other asset entry points
 
+`uv run mirage assets` opens the desktop browser backed by `build/asset-catalog.sqlite`. The `mirage_tools.asset_browser` package keeps the window and result model separate from SQLite queries, preview extraction, and the cube map viewer. `--rebuild` replaces the catalog file, so close open browser windows first on Windows. [Browser package](../tools/mirage_tools/asset_browser), [asset reader](../tools/sdkgen/assets.cpp)
+
+Cube map previews resolve the six `TextureCube` face references and use the largest square mip shared by all six faces, capped at 1024 pixels per face. The native helper caches a horizontal cross PNG for both the static and look-around views. [Native preview](../tools/sdkgen/assets.cpp), [cube viewer](../tools/mirage_tools/asset_browser/cube.py)
+
+The Material tab resolves cataloged instance parameters through the parent chain. Its offline swatch uses a selected 2D texture, recognized tint values, and roughness. Edits are session drafts for `MaterialInstanceConstant`. Export Lua writes a helper that calls the engine's named parameter setters. A Lua mod can invoke `require("apply_material")()` on the game thread after the target objects load. [Material editor](../tools/mirage_tools/asset_browser/material_editor.py), [material data and export](../tools/mirage_tools/asset_browser/material.py)
+
 Level-layer TOML goes through `layers`; `maps`, `routes`, and `kismet_layers` own their respective data layouts. Author edits through those services and their in-game editor surfaces. [Layers](../loader/src/runtime/layers.h), [maps](../loader/src/runtime/maps.h), [routes](../loader/src/runtime/routes.h), [Kismet layers](../loader/src/runtime/kismet_layers.h)
 
 Keep authored fixtures separate from original game content. Asset tests and previews read the player's CookedPC installation. [Testing](testing.md), [tooling](tooling.md)

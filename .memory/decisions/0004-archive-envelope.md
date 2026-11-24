@@ -7,4 +7,4 @@
 - **Alternatives.** Retrospective comparison. A single compressed archive layer would bind payload readers and vectors to the distribution codec.
 - **Consequences.** Keep the wire spec and vectors synchronized with reader and writer changes. See the package note for open questions about the CLI, TOML, and the envelope.
 
-[MPAF V1 specification](../../MPAF_SPEC.md), [payload API](../../archive/include/mirage/mpaf.h), [package status](../package-format.md).
+[MPAF V1 specification](../../docs/MPAF_SPEC.md), [payload API](../../archive/include/mirage/mpaf.h), [package status](../package-format.md).

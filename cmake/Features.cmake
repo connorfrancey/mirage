@@ -157,11 +157,12 @@ mirage_feature(memory_profiler   debug GAME STAGE 6  FILES features/debug/memory
 
 # Misc
 mirage_feature(mod_manager       misc GAME STAGE 9 FILES features/misc/mod_manager.cpp)
-mirage_feature(console           misc GAME STAGE 9 FILES features/misc/console.cpp)
+mirage_feature(console           misc GAME STAGE 9 FILES features/misc/console.cpp features/misc/repl_pipe.cpp)
 mirage_feature(kismet_editor     misc GAME STAGE 9 FILES features/misc/kismet_editor.cpp)
 mirage_feature(script_editor     misc GAME STAGE 9 FILES features/misc/script_editor.cpp)
 mirage_feature(level_editor      misc GAME STAGE 9 FILES features/misc/level_editor.cpp)
 mirage_feature(animation_browser misc GAME STAGE 9 FILES features/misc/animation_browser.cpp)
+mirage_feature(object_inspector  misc GAME STAGE 9 FILES features/misc/object_inspector.cpp features/misc/object_inspector_preview.cpp)
 
 # -------------------------------------------------------------------------------------------------
 # The game integration layer, only when something uses it

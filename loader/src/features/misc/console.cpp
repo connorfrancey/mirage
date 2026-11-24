@@ -1,21 +1,21 @@
-// The console (Mirage step 27's REPL): a line of Lua run in a loaded Lua mod's own state (runtime/mods.h, Eval), so
-// its globals, its modules and the whole `mirage` table are there to try things on the running game: "1 + 2",
-// "mirage.pawn().Location", "x = mirage.find('Class Engine.Actor')", "print(mirage.movement().speed)". A line that is an
-// expression shows its value; what it prints is shown with it; an error shows Lua's message. Lines run on the game
-// thread; the window draws on the render thread and shows each result when it comes back. Up and Down walk the
-// history.
+// The in-game client for the live Lua session. The render thread owns the editor and history, and submits chunks
+// to the same game-thread evaluator used by the optional Windows pipe.
 
 #include "core/module.h"
+#include "core/setting.h"
+#include "features/misc/repl_pipe.h"
 #include "game/game.h"
 #include "gui.h"
-#include "runtime/mods.h"
+#include "runtime/repl.h"
 #include "theme.h"
 
 #include <imgui.h>
+#include <Windows.h>
 
 #include <algorithm>
 #include <atomic>
 #include <cfloat>
+#include <cstdio>
 #include <deque>
 #include <memory>
 #include <mutex>
@@ -33,7 +33,15 @@ namespace
 	class Console final : public Module
 	{
 	public:
-		Console() : Module("Console", "Misc", "Runs Lua in a mod's own state on the running game (a REPL)", 2) {}
+		Console() : Module("Console", "Misc", "Live Lua expressions and reversible property edits", 2) {}
+
+		void OnDisable() override
+		{
+			++state_->generation;
+			pipe_.SetEnabled(false);
+			if (game::IsGameThread()) mirage::repl::Close();
+			else game::RunOnGameThread(&mirage::repl::Close);
+		}
 
 		void OnRender() override
 		{
@@ -52,20 +60,16 @@ namespace
 	private:
 		void Draw()
 		{
-			const auto mods = mirage::mods::LuaMods();
-			if (std::find(mods.begin(), mods.end(), mod_) == mods.end()) mod_ = mods.empty() ? "" : mods.front();
-			ImGui::SetNextItemWidth(220.f);
-			if (ImGui::BeginCombo("Mod", mod_.empty() ? "(no Lua mod loaded)" : mod_.c_str())) {
-				for (const auto& id : mods)
-					if (ImGui::Selectable(id.c_str(), id == mod_)) mod_ = id;
-				ImGui::EndCombo();
-			}
+			pipe_.SetEnabled(allowPipe_.Get());
+			if (pipe_.Listening()) ImGui::TextDisabled("External REPL ready (PID %lu)", GetCurrentProcessId());
+			else ImGui::TextDisabled("Local Lua session");
 			ImGui::SameLine();
 			if (ImGui::SmallButton("Clear")) {
 				std::lock_guard lock(state_->lock);
 				state_->lines.clear();
 			}
-			const float input = ImGui::GetFrameHeightWithSpacing();
+			const float editor = ImGui::GetTextLineHeightWithSpacing() * 4.f;
+			const float input = editor + ImGui::GetFrameHeightWithSpacing();
 			ImGui::BeginChild("##out", {0.f, -input}, ImGuiChildFlags_Borders);
 			{
 				std::lock_guard lock(state_->lock);
@@ -81,27 +85,36 @@ namespace
 				}
 			}
 			ImGui::EndChild();
-			ImGui::SetNextItemWidth(-FLT_MIN);
-			const bool run = ImGui::InputText("##line", buffer_, sizeof buffer_,
-											  ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackHistory, &History, this);
-			if (run && buffer_[0] && !mod_.empty()) {
-				Submit(mod_, buffer_);
+			const bool submit = ImGui::InputTextMultiline("##line", buffer_, sizeof buffer_, {-FLT_MIN, editor},
+				ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CtrlEnterForNewLine);
+			const bool run = ImGui::Button("Run") || submit;
+			ImGui::SameLine();
+			if (ImGui::Button("Older")) History(-1);
+			ImGui::SameLine();
+			if (ImGui::Button("Newer")) History(1);
+			ImGui::SameLine();
+			if (ImGui::Button("Revert")) Submit(":revert");
+			ImGui::SameLine();
+			if (ImGui::Button("Revert all")) Submit(":revert all");
+			if (run && buffer_[0]) {
+				Submit(buffer_);
 				history_.push_back(buffer_);
+				if (history_.size() > 200) history_.erase(history_.begin());
 				historyAt_ = -1;
 				buffer_[0] = '\0';
 			}
-			if (run) ImGui::SetKeyboardFocusHere(-1);
 		}
 
 		// The line runs on the game thread; its result comes back into the scrollback
-		void Submit(const std::string& mod, const std::string& code)
+		void Submit(const std::string& code)
 		{
 			{
 				std::lock_guard lock(state_->lock);
 				Add(*state_, code, 0);
 			}
-			game::RunOnGameThread([state = state_, mod, code] {
-				const auto r = mirage::mods::Eval(mod, code);
+			game::RunOnGameThread([state = state_, code, generation = state_->generation.load()] {
+				if (generation != state->generation.load()) return;
+				const auto r = mirage::repl::Evaluate(code);
 				std::lock_guard lock(state->lock);
 				std::size_t from = 0;
 				while (from < r.printed.size()) {
@@ -114,17 +127,13 @@ namespace
 			});
 		}
 
-		static int History(ImGuiInputTextCallbackData* data)
+		void History(int direction)
 		{
-			auto* self = static_cast<Console*>(data->UserData);
-			if (self->history_.empty()) return 0;
-			const int n = static_cast<int>(self->history_.size());
-			int& at = self->historyAt_;
-			if (data->EventKey == ImGuiKey_UpArrow) at = at < 0 ? n - 1 : std::max(0, at - 1);
-			else if (data->EventKey == ImGuiKey_DownArrow) at = at < 0 || at >= n - 1 ? -1 : at + 1;
-			data->DeleteChars(0, data->BufTextLen);
-			if (at >= 0) data->InsertChars(0, self->history_[static_cast<std::size_t>(at)].c_str());
-			return 0;
+			if (history_.empty()) return;
+			const int n = static_cast<int>(history_.size());
+			if (direction < 0) historyAt_ = historyAt_ < 0 ? n - 1 : std::max(0, historyAt_ - 1);
+			else historyAt_ = historyAt_ < 0 || historyAt_ >= n - 1 ? -1 : historyAt_ + 1;
+			std::snprintf(buffer_, sizeof buffer_, "%s", historyAt_ < 0 ? "" : history_[static_cast<std::size_t>(historyAt_)].c_str());
 		}
 
 		struct State
@@ -132,6 +141,7 @@ namespace
 			std::mutex lock;
 			std::deque<Line> lines;
 			bool added = false;
+			std::atomic<unsigned> generation{0};
 		};
 		static void Add(State& s, std::string text, int kind)
 		{
@@ -141,8 +151,9 @@ namespace
 		}
 
 		std::shared_ptr<State> state_ = std::make_shared<State>();	// Shared with lines still running when the menu closes
-		std::string mod_;
-		char buffer_[1024]{};
+		ctl::Checkbox allowPipe_{this, "Allow local REPL", false, "Enable mirage repl for this Windows account while Console is enabled"};
+		mirage::repl::PipeServer pipe_;
+		char buffer_[8193]{};
 		std::vector<std::string> history_;
 		int historyAt_ = -1;
 	};

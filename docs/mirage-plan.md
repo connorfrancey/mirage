@@ -575,7 +575,7 @@ paths); every one of today's self-test checks passes with the features loaded as
 - **Arrays:** paths index arrays, 0-based ("StreamingLevels[2].PackageName", static "Foo[3]"); an array without an
   index reads as `MIRAGE_VALUE_ARRAY` with its count. Lua: arrays are proxies, 1-based, with `#`.
 - **Native first-party mods:** a mod in `mods/<id>/` with a `CMakeLists.txt` calls `mirage_native_mod()`
-  (`cmake/FirstPartyMods.cmake`): its own DLL target with only `loader/include/` (and allowed header-only libraries: nlohmann/json)
+  (`cmake/FirstPartyMods.cmake`): its own DLL target with only `loader/include/` (and allowed header-only libraries: glaze)
   on its include path, static CRT, embedded in the menu's DLL as RCDATA and written out by `runtime/firstparty` with the
   mod's other files. `mods/memenu-input-overlay` is the first (C++). API appended for it: the game's input as the engine
   gets it (`input_key_state`, `input_mouse`, `input_kps`, `input_now`, `input_reset_counts`), `tas_session`, files in
@@ -877,6 +877,8 @@ themselves as before and aren't listed in "Changes" yet; level-scoped transactio
 log come with steps 16 and 19 (the Level Editor keeps its own layer history).
 
 ### 16. Editor core, Object Inspector and World Explorer (P1)
+
+The current checkout implements the [Object Inspector](object-inspector.md) in `loader/src/features/misc/object_inspector.cpp`. Its picker, property pages, watches, function calls and reversible edits use existing loader and mod-runtime services. Docking and a workspace API for mods remain separate work. The `Mirage inspector` self-test is registered in `loader/src/selftest.cpp`.
 
 **Objective.** The in-game workspaces every later editor sits in, and the first two: browse the world and inspect and
 edit any live object.
@@ -2031,7 +2033,7 @@ with the step that gives it something to edit:
 
 | Workspace | Step | State |
 |---|---|---|
-| World Explorer, Object Inspector | 16 | Planned |
+| World Explorer, Object Inspector | 16 | Inspector implemented. Shared workspace planned. |
 | Movement | 17 (22 adds mod moves) | Planned |
 | Kismet Editor, Kismet Debugger | 19 | Planned |
 | Physics | 20 | Planned |

@@ -72,7 +72,7 @@ The C++ extraction API creates a fresh destination directory or an exclusive new
 
 ## Golden vectors
 
-The [manifest-only vector](archive/tests/vectors/manifest-only.mpaf) is a 141-byte archive with one empty manifest. The [checksum vector](archive/tests/vectors/check.mpaf) is a 223-byte archive with `check.txt` holding ASCII `123456789` and an empty manifest. These are decompressed MPAF payloads.
+The [manifest-only vector](../archive/tests/vectors/manifest-only.mpaf) is a 141-byte archive with one empty manifest. The [checksum vector](../archive/tests/vectors/check.mpaf) is a 223-byte archive with `check.txt` holding ASCII `123456789` and an empty manifest. These are decompressed MPAF payloads.
 
 For the checksum vector the complete hexadecimal encoding is
 

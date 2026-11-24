@@ -11,3 +11,9 @@ For alpha release work, recover the local checkpoint in `.ai/README.md`, `.ai/ha
 - Preserve user changes and staging. Use scoped commits for verified milestones and push only when asked. Ask before destructive operations.
 
 [Development conventions](.memory/conventions.md) · [Build and verification](.memory/build.md) · [Mod authoring](docs/mod-authoring-ai.md)
+
+## Dev framework (agents)
+
+The agent workflow, risk tiers and task list live in `docs/mirage-dev-framework-plan.md`; day-to-day commands are in
+`.memory/agents.md`. Work in a worktree (`tools\mirage-dev.cmd worktree new <id>`), run `tools\mirage-dev.cmd verify` before
+finishing, and never run the real game or push without the owner asking. A different model reviews T2+ changes.

@@ -1,0 +1,11 @@
+# ----------------------------------------------------------------------------------------------------------------------
+# Configuration file for the Flash C++ documentation generator.
+# https://github.com/geode-sdk/flash
+# ----------------------------------------------------------------------------------------------------------------------
+
+[project]
+name = "Mirage"
+version = ""    # Don't bother
+repository = "https://github.com/connorfrancey/mirage"
+tree = "https://github.com/connorfrancey/mirage/tree/main"
+icon = "loader/resources/logos/geode-circle.png"
