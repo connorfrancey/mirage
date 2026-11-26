@@ -89,23 +89,6 @@ if (EnTT_ADDED)
     add_library(EnTT::EnTT ALIAS EnTT)
 endif()
 
-# imgui-filebrowser: the TAS module's Open / Save file browser, drawn with ImGui inside the menu (Windows' own dialog
-# opened behind the fullscreen game and took the cursor). Header only; the repo has no tags, so a commit is pinned.
-if("tas" IN_LIST MIRAGE_ENABLED_FEATURES)
-    CPMAddPackage(
-            NAME imgui_filebrowser
-            GITHUB_REPOSITORY AirGuanZ/imgui-filebrowser
-            GIT_TAG ${IMGUIFILEBROWSER_GIT_COMMIT}
-            DOWNLOAD_ONLY YES
-    )
-    if(imgui_filebrowser_ADDED)
-        add_library(imgui_filebrowser INTERFACE)
-        target_include_directories(imgui_filebrowser SYSTEM INTERFACE ${imgui_filebrowser_SOURCE_DIR})
-        target_link_libraries(imgui_filebrowser INTERFACE imgui)
-    endif()
-    target_link_libraries(${PROJECT_NAME} PRIVATE imgui_filebrowser)
-endif()
-
 # Tracy (optional profiler client): cmake/dependencies/Diagnostics.cmake
 include(cmake/dependencies/Diagnostics.cmake)
 
@@ -265,25 +248,6 @@ endif()
 
 include(cmake/dependencies/Util.cmake)
 
-# rapidjson
-CPMAddPackage(
-        NAME rapidjson
-        GITHUB_REPOSITORY Tencent/rapidjson
-        GIT_TAG v1.1.0
-        DOWNLOAD_ONLY YES
-)
-
-if (rapidjson_ADDED)
-    add_library(RapidJSON INTERFACE)
-
-    target_include_directories(RapidJSON
-            INTERFACE
-            ${rapidjson_SOURCE_DIR}/include
-    )
-
-    add_library(RapidJSON::RapidJSON ALIAS RapidJSON)
-endif()
-
 # LZ4: fast lossless compression (the MUMS envelope uses it)
 CPMAddPackage(
         NAME lz4
@@ -304,39 +268,6 @@ if(lz4_ADDED)
     target_compile_definitions(lz4_lib PRIVATE LZ4_LIB_API=)
 endif()
 
-# minilzo (optional: legacy compression alternative)
-CPMAddPackage(
-        NAME minilzo
-        URL https://www.oberhumer.com/opensource/lzo/download/lzo-2.10.tar.gz
-        DOWNLOAD_ONLY YES
-)
-
-if (minilzo_ADDED)
-    add_library(minilzo STATIC
-            ${minilzo_SOURCE_DIR}/minilzo/minilzo.c
-    )
-
-    target_include_directories(minilzo
-            PUBLIC
-            ${minilzo_SOURCE_DIR}/minilzo
-            ${minilzo_SOURCE_DIR}/include/lzo   # lzoconf.h, lzodefs.h
-    )
-endif()
-
-# DirectXMath: SIMD vector and matrix math (D3D's conventions). Header only.
-CPMAddPackage(
-        NAME DirectXMath
-        GITHUB_REPOSITORY microsoft/DirectXMath
-        GIT_TAG ${DIRECTXMATH_VERSION}
-        DOWNLOAD_ONLY YES
-)
-if(NOT TARGET directxmath)
-    add_library(directxmath INTERFACE)
-    target_include_directories(directxmath SYSTEM INTERFACE ${DirectXMath_SOURCE_DIR}/Inc)
-endif()
-
-
-
 # =================================================================================================
 # ImGui
 # =================================================================================================
@@ -351,8 +282,8 @@ include(cmake/dependencies/LevelEditor.cmake)   # ImGuizmo (MIRAGE_LEVEL_EDITOR)
 target_link_libraries(${PROJECT_NAME} PRIVATE
         imgui MirageHook::MirageHook d3d9 shell32 spdlog::spdlog zstd_compress lz4_lib
         winmm Threads::Threads
-        readerwriterqueue taskflow simdutf::simdutf uv_a directxmath span_lite
-        imgui_color_text_edit imgui_markdown imgui_club icon_font_headers imreflect
+        simdutf::simdutf
+        imgui_color_text_edit icon_font_headers imreflect
         glaze::glaze EnTT::EnTT platform_folders
 )
 if(TARGET imgui_flame_graph)

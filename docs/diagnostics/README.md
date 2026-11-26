@@ -60,7 +60,7 @@ P1 and P2 deliver the "frame-time capture" performance system planned for milest
 - **Clock.** Use `clk::Now()` (TSC). Do not use `QueryPerformanceCounter` on the game thread: during a TAS session it returns a virtual clock ([clock.h](../../loader/src/core/clock.h)).
 - **Determinism.** Profiling never changes game state, input, or timing. A TAS run must be identical with and without profiling.
 - **ABI.** `MirageApi` is append-only. New entries go at the end of the struct, carry `size` fields, and get Lua and C# bindings in the same change ([conventions](../../.memory/conventions.md)).
-- **Dependencies.** Already linked: `imgui_flame_graph`, `imgui_club`, Tracy (optional), Google Test, Google Benchmark. ImPlot is pinned in `cmake/Versions.cmake` and not fetched. Decide whether to add it in [04 P3](04_IMPLEMENTATION_TESTING.md#p3-dashboard-and-frame-ui), from the plotting needs found there.
+- **Dependencies.** Already linked: `imgui_flame_graph` and hwinfo (with `MIRAGE_PROFILING`), Tracy (optional), Google Test, Google Benchmark. ImPlot is pinned in `cmake/Versions.cmake` and not fetched. Decide whether to add it in [04 P3](04_IMPLEMENTATION_TESTING.md#p3-dashboard-and-frame-ui), from the plotting needs found there.
 - **Never copy reference engine source.** The 3717 drop in `mirage-re/reference` is a layout and behavior reference only.
 - **Mods are attributed by id.** A mod loads today from an installed folder (`mod.toml`). `.miragemod` packages (MPAF payload) are not yet installed by the runtime ([package format](../../.memory/package-format.md)). Profiling data is keyed by mod id, never by file path, so it does not change when packaged installation lands.
 

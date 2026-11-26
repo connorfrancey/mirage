@@ -41,7 +41,7 @@ Work:
 4. Probe engine stats: run `game::ConsoleCommand("stat unit", &out)` and `stat fps` in a self-test step and log the output. Mark the STATS item Verified or Unavailable.
 5. Check `D3DQUERYTYPE_TIMESTAMP` support on the development machine through `mirage_testhost`.
 6. Measure the baseline: run a self-test with the current build that logs frame time from `PROF_FRAME` points. This number is the "before" for overhead tests.
-7. Decision record `.memory/decisions/<date>-diagnostics-framework.md`: one front end, own ring vs `readerwriterqueue`, ImPlot deferred, `.mprof` format.
+7. Decision record `.memory/decisions/<date>-diagnostics-framework.md`: one front end, own event ring, ImPlot deferred, `.mprof` format.
 
 Exit criteria:
 

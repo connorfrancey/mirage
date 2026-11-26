@@ -38,7 +38,7 @@ The framework is built on these sources. Each is **Verified** in the source as o
 | D3D9 hooks: `EndScene` (vtable 42), `Reset` (16), `StretchRect` (34); `hooks.cpp` also defines `kSetVertexShaderConstantF = 94` | `loader/src/hooks.cpp` | Render-thread frame boundary and device access. Check what already hooks index 94 before the D3D9 collector hooks it ([02 §5](02_PROFILING_SYSTEMS.md#5-directx-9-diagnostics)). |
 | `symbols.toml`: `Tick`, `ProcessEvent`, `LevelLoad`, `StaticLoadObject`, `GPackageFileCache`, `UWorld::SingleLineCheck`, `FrameTimingAnchor` | `loader/src/runtime/engine/symbols.toml` | Engine hook points |
 | ImGui `v1.92.9b-docking` with `DockingEnable`, layout in `Mirage.ini`, no multi-viewport | `cmake/Versions.cmake`, `hooks.cpp` `InitImGui` | UI host ([03](03_IMGUI_INTERFACE.md)) |
-| `imgui_flame_graph`, `imgui_club` linked into Mirage | `cmake/Libraries.cmake` | Flame graph and memory editor widgets |
+| `imgui_flame_graph` linked into Mirage with `MIRAGE_PROFILING` | `cmake/dependencies/ImGui.cmake` | Flame graph widget |
 | GoogleTest (`MIRAGE_BUILD_TESTS`), Google Benchmark (`MIRAGE_BUILD_BENCHMARKS`, `bench/`) | `tests/`, `bench/` | Test and overhead harness ([04](04_IMPLEMENTATION_TESTING.md)) |
 | Game self-test steps (`FeatureList()`) | `loader/src/selftest.cpp` | In-game acceptance |
 
@@ -99,7 +99,7 @@ flowchart TB
 | Engine collectors | `loader/src/runtime/diagnostics/` | core recorder, `game/`, `runtime/fhooks`, `runtime/mem`, symbols | ImGui |
 | Render collectors | `loader/src/render/diagnostics/` | core recorder, D3D9, `hooks.h` | ImGui (except the GPU overlay draw that lives in the UI layer) |
 | Analysis and I/O | `loader/src/core/profiler/analysis/`, `core/profiler/io/` | core recorder, Glaze (JSON), zstd | ImGui, UE |
-| UI | `loader/src/features/debug/profiler/` | everything above, ImGui, `imgui_flame_graph`, `imgui_club` | writing engine state directly |
+| UI | `loader/src/features/debug/profiler/` | everything above, ImGui, `imgui_flame_graph` | writing engine state directly |
 | Public API bridge | `loader/src/runtime/mods/mod_profile.cpp` (extended), `lua/`, `managed/` | core recorder | — |
 
 The core and analysis layers build into the unit-test executable without the game, the same way `mod_profile` is tested in `tests/test_mod_profile.cpp`. Each UI window is a `Module` registered with `MEM_MODULE` and wired in `cmake/Features.cmake` as `mirage_feature(<name> debug GAME STAGE <n> FILES ...)`, following `memory_profiler`.
@@ -171,7 +171,7 @@ Rules:
 | Need | Decision | Reason |
 | --- | --- | --- |
 | Flame graph | `imgui_flame_graph`, already linked | Simple flat-array API. Wrap it so it can be replaced. |
-| Memory hex view | `imgui_club` memory editor, already linked | Used by the object inspector |
+| Memory hex view | Not needed by P1–P8. `imgui_club` (memory editor) was removed as unused on 2026-11-26; re-add it if a window needs a hex view. | — |
 | Line and area plots | Start with `ImGui::PlotLines` plus custom `ImDrawList` code, as `memory_profiler.cpp` does. Add ImPlot (`v1.1`, already pinned) only if P3 shows plots need zoom, pan, or multiple series in more than two windows. | ImPlot adds about 300 KB of code and its own context. Measure before adding. |
 | JSON export | Glaze, already linked | It is the project's JSON library in the active refactor |
 | Compression | zstd, already linked for log archives | Trace chunks |
@@ -368,7 +368,7 @@ The scheduler's own timing stays as it is: it feeds adaptive scheduling, which m
 
 ### 6.1 Buffers
 
-Each producing thread owns a single-producer, single-consumer ring of `Event`s (64 KB by default, 4096 events). The aggregator is the only consumer. This needs one atomic store per event (the write index, release order). `readerwriterqueue` is linked, but a fixed POD ring is simpler and allocation-free, so the recorder uses its own ring of about 60 lines and keeps its unit tests.
+Each producing thread owns a single-producer, single-consumer ring of `Event`s (64 KB by default, 4096 events). The aggregator is the only consumer. This needs one atomic store per event (the write index, release order). A fixed POD ring is simpler than a general queue library and allocation-free, so the recorder uses its own ring of about 60 lines and keeps its unit tests.
 
 The aggregator moves events into the global chunked event store (the `ringBytes` budget). It builds `FrameRecord`s, closes stale zones, and publishes snapshots by swapping a `std::shared_ptr<const T>`. It uses the same `std::atomic<std::shared_ptr>` pattern as `mem::MemoryProfiler::latest_`.
 

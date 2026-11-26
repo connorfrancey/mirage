@@ -44,35 +44,10 @@ CPMAddPackage(
 # Logging (spdlog on the external fmt) is cmake/dependencies/Logging.cmake's: added here first, CPM would keep
 # spdlog's bundled fmt and the link would see every fmt function twice.
 
-# Configuration
-# https://github.com/marzer/tomlplusplus
-CPMAddPackage(
-        NAME tomlplusplus
-        GITHUB_REPOSITORY marzer/tomlplusplus
-        GIT_TAG v3.5.1
-        OPTIONS
-            "TOMLPLUSPLUS_BUILD_TESTS OFF"
-)
-
-
 CPMAddPackage(
         NAME platform_folders
         GITHUB_REPOSITORY sago007/PlatformFolders
         GIT_TAG 4.3.0
 )
-
-# WinReg: Windows registry access, for the loader's installer and the game runtime's mod manager
-if(WIN32)
-    CPMAddPackage(
-            NAME WinReg
-            GITHUB_REPOSITORY GiovanniDicanio/WinReg
-            GIT_TAG ${WINREG_VERSION}
-            DOWNLOAD_ONLY YES
-    )
-    if(NOT TARGET WinReg)
-        add_library(WinReg INTERFACE)
-        target_include_directories(WinReg SYSTEM INTERFACE ${WinReg_SOURCE_DIR}/include)
-    endif()
-endif()
 
 message(STATUS "Mirage: core dependencies configured")

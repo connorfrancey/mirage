@@ -47,18 +47,6 @@ if(MIRAGE_SCRIPT_EDITOR)
         target_link_libraries(imgui_color_text_edit PUBLIC imgui)
     endif()
 
-    # imgui_markdown: Markdown drawn with ImGui. Header only (the implementation is in the header).
-    CPMAddPackage(
-            NAME imgui_markdown
-            GITHUB_REPOSITORY enkisoftware/imgui_markdown
-            GIT_TAG ${IMGUI_MARKDOWN_GIT_COMMIT}
-            DOWNLOAD_ONLY YES
-    )
-    if(imgui_markdown_ADDED)
-        add_library(imgui_markdown INTERFACE)
-        target_include_directories(imgui_markdown SYSTEM INTERFACE ${imgui_markdown_SOURCE_DIR})
-        target_link_libraries(imgui_markdown INTERFACE imgui)
-    endif()
 endif()
 
 # imgui_stdlib: ImGui::InputText for std::string (ImReflect and VisualNodeSystem use it)
@@ -151,15 +139,3 @@ if(MIRAGE_PROFILING)
     endif()
 endif()
 
-# imgui_club: ImGui extras by its author; the memory editor among them. Header only.
-CPMAddPackage(
-        NAME imgui_club
-        GITHUB_REPOSITORY ocornut/imgui_club
-        GIT_TAG ${IMGUI_CLUB_GIT_COMMIT}
-        DOWNLOAD_ONLY YES
-)
-if(imgui_club_ADDED)
-    add_library(imgui_club INTERFACE)
-    target_include_directories(imgui_club SYSTEM INTERFACE ${imgui_club_SOURCE_DIR})
-    target_link_libraries(imgui_club INTERFACE imgui)
-endif()

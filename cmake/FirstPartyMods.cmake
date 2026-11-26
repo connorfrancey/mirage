@@ -9,10 +9,10 @@
 # in MIRAGE_MOD_ALLOWED_LIBS. Never the menu's sources or include paths: what a mod needs from the menu goes into the
 # API (cmake/EmbedMods.cmake also refuses a quoted #include of anything else).
 
-# The SDK is public (sdk/, loader/include/mirage/sdk.hpp). imgui (+ imgui_filebrowser): only with MirageApi imgui_context, which
+# The SDK is public (sdk/, loader/include/mirage/sdk.hpp). imgui: only with MirageApi imgui_context, which
 # refuses a mod built with another ImGui version (loader/include/mirage/imgui.hpp).
 set(MIRAGE_MOD_ALLOWED_LIBS glaze::glaze mirage::sdk fmt::fmt unordered_dense magic_enum::magic_enum
-    imgui imgui_filebrowser)
+    imgui)
 
 function(mirage_native_mod id)
   cmake_parse_arguments(PARSE_ARGV 1 M "" "" "SOURCES;LIBS")

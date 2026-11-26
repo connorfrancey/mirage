@@ -89,7 +89,7 @@ endif()
 
 # glaze and ImReflect, used as Mirage uses them
 target_sources(mirage_tests PRIVATE test_libraries.cpp)
-target_link_libraries(mirage_tests PRIVATE glaze::glaze imreflect taskflow)
+target_link_libraries(mirage_tests PRIVATE glaze::glaze imreflect)
 
 # mirage.vec runs in a plain Lua state (Lua is built with the game layer)
 if(TARGET lua::lua)

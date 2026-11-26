@@ -200,7 +200,7 @@ A command line inside the workspace that runs profiler commands and shows their 
 
 ## 19. Trace viewer
 
-- "Open trace…" (the existing `imgui-filebrowser` already linked for TAS files) loads a `.mprof` on a worker, with a progress bar.
+- "Open trace…" (a list of the files in the profiles folder, drawn with ImGui: no file dialog library is linked) loads a `.mprof` on a worker, with a progress bar.
 - A loaded trace opens as a capture tab. Every window shows a source selector at the top: "Live" or the trace name.
 - Metadata panel: build, map, mods, collectors, lost events, and gaps.
 
