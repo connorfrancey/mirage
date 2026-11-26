@@ -31,6 +31,8 @@ Durations are relative weights, not days.
 
 Depends on: nothing.
 
+**Progress (2026-11-26):** items 2 and 7 are done ([decision 0009](../../.memory/decisions/0009-diagnostics-framework-build.md)). The default, `--tracy` and `MIRAGE_PROFILING=OFF` builds succeed, and 253 of 253 unit tests pass. hwinfo was added for system information. Items 1, 3, 4, 5 and 6 are open. Items 3, 4 and 6 need a game run.
+
 Work:
 
 1. Re-verify every **Verified** item in [01 §1.2](01_ARCHITECTURE.md#12-what-already-exists) and [01 §10](01_ARCHITECTURE.md#10-unreal-engine-3-integration-architecture) against current source. Record differences in this document.

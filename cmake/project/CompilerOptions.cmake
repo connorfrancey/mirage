@@ -15,6 +15,7 @@ function(mirage_target_settings target)
             MIRAGE_OPTIMIZATIONS=$<BOOL:${MIRAGE_OPTIMIZATIONS}>
             MIRAGE_DEV_MODE=$<BOOL:${MIRAGE_DEV_MODE}>
             MIRAGE_TRACY=$<AND:$<BOOL:${MIRAGE_TRACY}>,$<NOT:$<BOOL:${MIRAGE_BARE}>>>   # Staged stages 0-2 never link it
+            MIRAGE_PROFILING=$<BOOL:${MIRAGE_PROFILING}>   # The diagnostics framework (docs/diagnostics) and its windows
             MIRAGE_MINIMAL=$<BOOL:${MIRAGE_BARE}>     # The code's "minimal": no menu, loader/src/minimal/ instead (stages 0-2)
             MIRAGE_MINIMAL_STAGE=$<IF:$<BOOL:${MIRAGE_BARE}>,${MIRAGE_STAGE},0>)
     foreach(feature IN LISTS MIRAGE_ENABLED_FEATURES)    # MIRAGE_FEATURE_<NAME>=0/1 in the code

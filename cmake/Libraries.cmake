@@ -106,34 +106,8 @@ if("tas" IN_LIST MIRAGE_ENABLED_FEATURES)
     target_link_libraries(${PROJECT_NAME} PRIVATE imgui_filebrowser)
 endif()
 
-# Tracy: profiler client, only with MIRAGE_TRACY (loader/src/core/profile.h). Set up for a DLL injected into the game:
-#   TRACY_DELAYED_INIT, TRACY_MANUAL_LIFETIME  started and stopped by the menu (prof::Start/Stop), not by static
-#                                              constructors: those run in DllMain under the loader lock, and the
-#                                              profiler's threads must be gone before the DLL unloads
-#   TRACY_ON_DEMAND                            nothing is collected until the profiler connects
-#   TRACY_ONLY_LOCALHOST                       the game doesn't listen on the network
-#   TRACY_NO_CRASH_HANDLER                     the menu's own crash logger (diag.cpp) stays the one in charge
-#   TRACY_NO_SYSTEM_TRACING                    no ETW (needs admin, and traces the whole system)
-#   TRACY_NO_SAMPLING                          no call stack sampling (needs admin, 64-bit only)
-if(MIRAGE_TRACY)
-    CPMAddPackage(
-            NAME tracy
-            GITHUB_REPOSITORY wolfpld/tracy
-            GIT_TAG ${TRACY_VERSION}
-            SYSTEM YES
-            OPTIONS
-                "TRACY_ENABLE ON"
-                "TRACY_DELAYED_INIT ON"
-                "TRACY_MANUAL_LIFETIME ON"
-                "TRACY_ON_DEMAND ON"
-                "TRACY_ONLY_LOCALHOST ON"
-                "TRACY_NO_CRASH_HANDLER ON"
-                "TRACY_NO_SYSTEM_TRACING ON"
-                "TRACY_NO_SAMPLING ON"
-                "TRACY_STATIC ON"
-    )
-    target_link_libraries(${PROJECT_NAME} PRIVATE Tracy::TracyClient)
-endif()
+# Tracy (optional profiler client): cmake/dependencies/Diagnostics.cmake
+include(cmake/dependencies/Diagnostics.cmake)
 
 # Direct3D 9 comes from the Windows SDK (d3d9.h / d3d9.lib). Nothing uses D3DX, so the legacy DirectX SDK
 # (June 2010) is not needed, and players don't need the d3dx9_43.dll runtime either.
@@ -378,9 +352,12 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
         imgui MirageHook::MirageHook d3d9 shell32 spdlog::spdlog zstd_compress lz4_lib
         winmm Threads::Threads
         readerwriterqueue taskflow simdutf::simdutf uv_a directxmath span_lite
-        imgui_color_text_edit imgui_markdown imgui_flame_graph imgui_club icon_font_headers imreflect
+        imgui_color_text_edit imgui_markdown imgui_club icon_font_headers imreflect
         glaze::glaze EnTT::EnTT platform_folders
 )
+if(TARGET imgui_flame_graph)
+    target_link_libraries(${PROJECT_NAME} PRIVATE imgui_flame_graph)   # Only with MIRAGE_PROFILING
+endif()
 if(TARGET imguizmo)
     target_link_libraries(${PROJECT_NAME} PRIVATE imguizmo)   # The level editor's gizmos
 endif()

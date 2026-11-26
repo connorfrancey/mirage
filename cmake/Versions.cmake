@@ -175,6 +175,9 @@ set(DIRECTXMATH_VERSION jun2026)
 # Tracy client and profiler must use matching versions.
 set(TRACY_VERSION v0.14.1)
 
+# Hardware information (CPU, RAM modules, disks, mainboard, GPU, battery): no release tags, a commit.
+set(HWINFO_GIT_COMMIT 1a77a8088919b98b417ab3ffd0ac5d0eb3a6ba96)   # https://github.com/lfreist/hwinfo (2026-11-20)
+
 # ==============================================================================
 # Testing / Benchmarking
 # ==============================================================================

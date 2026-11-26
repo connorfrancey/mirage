@@ -46,6 +46,8 @@ Missing today: a frame-time distribution, a `Present` hook, GPU timing, D3D9 cal
 
 ### 1.3 Build inconsistencies to resolve first
 
+**Resolved 2026-11-26** ([decision 0009](../../.memory/decisions/0009-diagnostics-framework-build.md)): Tracy is set up only in `Diagnostics.cmake` (`MIRAGE_TRACY`, `v0.14.1`), `imgui_flame_graph` links only with `MIRAGE_PROFILING`, and `MIRAGE_PROFILING=0/1` reaches the code. hwinfo was added there as well, for hardware details. The original findings follow.
+
 These were found while writing this spec. [04 P0](04_IMPLEMENTATION_TESTING.md#p0-repository-investigation-and-architecture-validation) resolves them before any feature code is written.
 
 1. `cmake/dependencies/Diagnostics.cmake` declares Tracy `v0.15.0` behind `MIRAGE_WITH_TRACY`, but no file includes it. The live path is `cmake/Libraries.cmake` with `MIRAGE_TRACY` and `TRACY_VERSION v0.14.1`. Keep one path. The recommendation is the live one: move its block into `Diagnostics.cmake`, include that file, and delete the duplicate option.
