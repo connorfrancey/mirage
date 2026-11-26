@@ -6,7 +6,7 @@ engine features that are unavailable in this build, need an external service, or
 in a generated header establishes that the type was found in the packages. A working example and a runtime check
 establish what a mod can do with it.
 
-This roadmap covers scripting and engine access. [The Mirage plan](../mirage-plan.md) tracks the wider loader, editor,
+This roadmap covers scripting and engine access. [The Mirage plan](../plan/mirage-plan.md) tracks the wider loader, editor,
 and distribution work. [Field Lab](../../examples/mods/tech-demo/README.md) is the integration example to extend as
 new families of APIs land.
 
@@ -38,7 +38,7 @@ The existing routes below are starting points. The last column gives a runnable 
 | World, levels, and streaming | Actor lookup, spawn, level layers, custom maps and streaming events | Cover component construction and attachment, transforms and lifetimes, actor factories, archetypes, world and game rules, and streaming control. Spawn, attach, stream, and remove a kit in an isolated map. Verify cleanup through travel and checkpoint reload. |
 | Pawn, controller, input, and movement | Movement tuning and slots, rebindable actions, simulation and TAS input, Blink and Grappling Hook | Cover possession, interaction, parkour, inventory, weapons, damage and game modes. Add analog controller and rumble support where the build exposes it. Play a short course with keyboard and gamepad and verify which inputs can replay deterministically. |
 | Collision, materials, and physics | Trace, overlap, bodies, impulses, joints, triggers, movers and movement pieces | Cover collision channels and filtering, shape and joint settings, contact events, physical materials, ragdolls and constraints. Verify a triggered rig with contacts, a joint and rollback on unload. |
-| Vehicles | Cooked `Vehicle`, `SVehicle`, wheel and Mirror’s Edge vehicle types are inventory candidates | Probe archetypes and player driving, then implement cars, trucks and helicopters with door interaction, vehicle systems and a chase camera. See the [vehicle roadmap](scripting-roadmap-veh.md) and [milestone 50](../mirage-plan.md#50-player-drivable-vehicles-p2). |
+| Vehicles | Cooked `Vehicle`, `SVehicle`, wheel and Mirror’s Edge vehicle types are inventory candidates | Probe archetypes and player driving, then implement cars, trucks and helicopters with door interaction, vehicle systems and a chase camera. See the [vehicle roadmap](scripting-roadmap-veh.md) and [milestone 50](../plan/mirage-plan.md#50-player-drivable-vehicles-p2). |
 | AI, navigation, encounters, and combat | Bots can be placed through level layers. SDK and Kismet provide discovery routes | Cover possession, perception, pathing and nav links, goals, movement, encounters, and damage. Spawn a bot, watch it navigate and react to a stimulus, then clear the encounter without retaining controllers or paths. |
 | Kismet, missions, routes, and checkpoints | Graph read, edits, layers, execution tracing, objectives, and checkpoints | Cover sequence variables, links and events, latent actions, named graph instances, Matinee, and mission/TAS integration. Play a mission that survives a checkpoint restart and records the intended graph activity. |
 | Animation, skeletal meshes, and IK | Playback, custom clips, animation sets, skeletal mesh replacement | Inventory slots, notifies, blend trees, mesh sockets, morphs, IK, root motion, and cloth. Verify a custom character interaction with a socket attachment, animation notify, and return to stock motion. |

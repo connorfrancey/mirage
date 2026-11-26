@@ -100,11 +100,20 @@ namespace {
         const auto* nt  = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
         const std::size_t imageSize = std::min<std::size_t>(nt->OptionalHeader.SizeOfImage, to);
         const std::size_t len = std::strlen(mask);
+        // MirageHook refuses a pattern that starts with a wildcard: those bytes are matched as any value by starting
+        // the scan `lead` bytes later and stepping back from where the rest matches
+        std::size_t lead = 0;
+        while (lead < len && (mask[lead] == '?' || mask[lead] == '.')) ++lead;
+        if (lead == len) return nullptr;
         const auto bytes = MirageHook::BytePattern::from_mask(
-            std::span(reinterpret_cast<const std::uint8_t*>(pattern), len), std::string_view(mask, len));
-        if (!bytes) return nullptr;
+            std::span(reinterpret_cast<const std::uint8_t*>(pattern) + lead, len - lead),
+            std::string_view(mask + lead, len - lead));
+        if (!bytes) {
+            spdlog::warn("Pattern scan: {}", bytes.error().message());
+            return nullptr;
+        }
 
-        for (std::size_t off = from; off + len <= imageSize;) {
+        for (std::size_t off = from + lead; off + (len - lead) <= imageSize;) {
             MEMORY_BASIC_INFORMATION mbi{};
             if (!VirtualQuery(base + off, &mbi, sizeof mbi)) break;
 
@@ -116,7 +125,7 @@ namespace {
                 const std::size_t end = std::min(regionEnd, imageSize);
                 if (end > off) {
                     const std::size_t at = MirageHook::scan::find_first(std::span(base + off, end - off), *bytes);
-                    if (at != MirageHook::scan::npos) return base + off + at;
+                    if (at != MirageHook::scan::npos) return base + off + at - lead;
                 }
             }
             off = regionEnd;

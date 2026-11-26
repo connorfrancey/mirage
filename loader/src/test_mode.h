@@ -14,8 +14,9 @@
 #include <cwchar>
 #endif
 
-namespace testmode {
-    using LogFn = void (*)(const char* message);
+namespace testmode
+{
+    using LogFn = void (*)(const char *message);
 
     inline bool Enabled()
     {
@@ -24,18 +25,23 @@ namespace testmode {
     }
 
 #if defined(_MSC_VER) && defined(_DEBUG)
-    inline LogFn& Log() { static LogFn fn = nullptr; return fn; }
-
-    inline int __cdecl CrtReport(int type, char* message, int* returnValue)
+    inline LogFn &Log()
     {
-        if (type == _CRT_WARN) return FALSE;   // _RPT0(_CRT_WARN...) chatter: leave it to the debugger output
+        static LogFn fn = nullptr;
+        return fn;
+    }
+
+    inline int __cdecl CrtReport(int type, char *message, int *returnValue)
+    {
+        if (type == _CRT_WARN) return FALSE; // _RPT0(_CRT_WARN...) chatter: leave it to the debugger output
         if (Log() && message) Log()(message);
-        if (!Enabled()) return FALSE;          // Normal: the usual dialog
-        if (returnValue) *returnValue = 1;     // Test mode: break now (the test host catches it)
+        if (!Enabled()) return FALSE; // Normal: the usual dialog
+        if (returnValue) *returnValue = 1; // Test mode: break now (the test host catches it)
         return TRUE;
     }
 
-    inline int __cdecl RtcError(int type, const wchar_t* file, int line, const wchar_t* module, const wchar_t* format, ...)
+    inline int __cdecl RtcError(int type, const wchar_t *file, int line, const wchar_t *module, const wchar_t *format,
+                                ...)
     {
         wchar_t text[512]{};
         va_list args;
@@ -46,7 +52,7 @@ namespace testmode {
         std::snprintf(message, sizeof message, "Run-Time Check Failure %d: %ls (%ls:%d, %ls)", type, text,
                       file ? file : L"?", line, module ? module : L"?");
         if (Log()) Log()(message);
-        return 1;   // Break into the debugger (no debugger: the crash the old /RTC dialog led to anyway)
+        return 1; // Break into the debugger (no debugger: the crash the old /RTC dialog led to anyway)
     }
 #endif
 
@@ -59,7 +65,7 @@ namespace testmode {
 #pragma warning(suppress : 4996)   // _RTC_SetErrorFuncW is deprecated but is the only way to see /RTC failures
         _RTC_SetErrorFuncW(RtcError);
 #else
-        (void)log;
+        (void) log;
 #endif
     }
 

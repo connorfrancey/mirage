@@ -4,6 +4,8 @@
 #include <cmath>
 #include <ankerl/unordered_dense.h>
 
+// TODO: Add meshoptimizer
+
 namespace rmesh
 {
     using rmath::Mat4;

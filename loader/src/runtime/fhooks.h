@@ -24,61 +24,67 @@
 
 namespace Classes
 {
-	class UObject;
-	class UFunction;
+    class UObject;
+    class UFunction;
 }
 
 namespace mirage::hooks
 {
-	enum class When : std::uint8_t { Before, After, Replace };
+    enum class When : std::uint8_t { Before, After, Replace };
 
-	// What a hook sees: one call of the hooked function
-	struct Call
-	{
-		Classes::UObject* object = nullptr;		// The object it is called on
-		Classes::UFunction* function = nullptr;
-		std::uint8_t* params = nullptr;			// Its parameters and locals (nullptr for a native function called from script)
-		void* result = nullptr;					// Where its return value goes
-		bool skip = false;						// Before: don't run the function (a script function only)
-		bool native = false;
+    // What a hook sees: one call of the hooked function
+    struct Call
+    {
+        Classes::UObject* object = nullptr; // The object it is called on
+        Classes::UFunction* function = nullptr;
+        std::uint8_t* params = nullptr; // Its parameters and locals (nullptr for a native function called from script)
+        void* result = nullptr; // Where its return value goes
+        bool skip = false; // Before: don't run the function (a script function only)
+        bool native = false;
 
-		// A parameter ("NewLocation", "NewLocation.Z") or "ReturnValue": where it is, to read and write with reflect::
-		reflect::Value Param(std::string_view path) const;
-	};
+        // A parameter ("NewLocation", "NewLocation.Z") or "ReturnValue": where it is, to read and write with reflect::
+        reflect::Value Param(std::string_view path) const;
+    };
 
-	using Callback = void (*)(void* user, Call& call);
+    using Callback = void (*)(void* user, Call& call);
 
-	// `function`: its path ("Engine.Actor.SetLocation", "TdGame.TdPawn.Walking.EndState" for a state's). Hooks of a
-	// function run by priority, higher first (then in the order they were added); Replace hooks are Before hooks that
-	// skip the function (the first one to run decides the return value). Returns the hook's id (> 0), 0 and `error`
-	// when it can't be hooked. A function that isn't loaded yet (a level's) is hooked when it shows up.
-	int Add(const std::string& function, When when, int priority, Callback callback, void* user, std::string* error = nullptr);
-	// The function goes back to its original entry point when its last hook is removed. Any thread; a call running on
-	// the game thread finishes with the hooks it started with.
-	void Remove(int id);
+    // `function`: its path ("Engine.Actor.SetLocation", "TdGame.TdPawn.Walking.EndState" for a state's). Hooks of a
+    // function run by priority, higher first (then in the order they were added); Replace hooks are Before hooks that
+    // skip the function (the first one to run decides the return value). Returns the hook's id (> 0), 0 and `error`
+    // when it can't be hooked. A function that isn't loaded yet (a level's) is hooked when it shows up.
+    int Add(const std::string& function, When when, int priority, Callback callback, void* user,
+            std::string* error = nullptr);
 
-	// Looks for functions not found yet (after a level load). Game thread.
-	void Retry();
-	// Every hook off and every function back as it was, ProcessInternal's detour removed: before the menu unloads
-	void RemoveAll();
+    // The function goes back to its original entry point when its last hook is removed. Any thread; a call running on
+    // the game thread finishes with the hooks it started with.
+    void Remove(int id);
 
-	// UFunction::Func of `fn`: a native function's code, ProcessInternal for a script function, a hook's thunk for a
-	// hooked native (calibrates first). nullptr while the offset isn't known. Game thread.
-	void* FunctionEntry(Classes::UFunction* fn);
+    // Looks for functions not found yet (after a level load). Game thread.
+    void Retry();
 
-	// Whether hooks work in this game (the offsets were found), and if not, why
-	bool Ready(std::string* why = nullptr);
+    // Every hook off and every function back as it was, ProcessInternal's detour removed: before the menu unloads
+    void RemoveAll();
 
-	struct Stats
-	{
-		std::uint64_t calls = 0;			// Hooked calls run
-		double microseconds = 0.0;			// Spent in the thunk around the original, total (hooks included)
-		int functions = 0, hooks = 0;		// Hooked now
-	};
-	Stats GetStats();
-	// What the ProcessInternal detour adds to a call of a function nobody hooks: its table lookup, timed over `rounds`
-	// lookups of functions that aren't in the table (nanoseconds each). Any thread.
-	double UnhookedLookupNanoseconds(int rounds = 1000000);
-	// UFunction::Func's offset (worked out from the loaded functions the first time), -1 until it is known. Game thread.
-	int FuncOffset();
+    // UFunction::Func of `fn`: a native function's code, ProcessInternal for a script function, a hook's thunk for a
+    // hooked native (calibrates first). nullptr while the offset isn't known. Game thread.
+    void * FunctionEntry(Classes::UFunction* fn);
+
+    // Whether hooks work in this game (the offsets were found), and if not, why
+    bool Ready(std::string* why = nullptr);
+
+    struct Stats
+    {
+        std::uint64_t calls = 0; // Hooked calls run
+        double microseconds = 0.0; // Spent in the thunk around the original, total (hooks included)
+        int functions = 0, hooks = 0; // Hooked now
+    };
+
+    Stats GetStats();
+
+    // What the ProcessInternal detour adds to a call of a function nobody hooks: its table lookup, timed over `rounds`
+    // lookups of functions that aren't in the table (nanoseconds each). Any thread.
+    double UnhookedLookupNanoseconds(int rounds = 1000000);
+
+    // UFunction::Func's offset (worked out from the loaded functions the first time), -1 until it is known. Game thread.
+    int FuncOffset();
 }

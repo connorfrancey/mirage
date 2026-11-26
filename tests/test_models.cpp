@@ -496,3 +496,108 @@ TEST(Models, ReplacesASkeletalMesh)
     EXPECT_NE(refused.problems[0].find("Tail"), std::string::npos) << refused.problems[0];
     fs::remove_all(dir);
 }
+
+// The in-memory swap's copy: the replaced arms alone in a package of their own, everything they refer to (materials,
+// physics asset) imports of the original package, which the game has loaded with the original arms
+TEST(Models, SkeletalCopyHoldsTheMeshAlone)
+{
+    const fs::path cooked = Cooked();
+    if (cooked.empty()) GTEST_SKIP() << "Mirror's Edge not found";
+    const fs::path package = cooked / "Characters" / "CH_TKY_Crim_Fixer_1P.upk";
+    auto cube = Cube();
+    cube.bones = {"LeftHand", "RightHand"};
+    cube.skin.assign(cube.vertices.size(), {{0, 1, 0, 0}, {0.5f, 0.5f, 0, 0}});
+    const fs::path out = fs::temp_directory_path() / "mirage_test_skeletal_copy" / "ch_tky_crim_fixer_1p_test.upk";
+
+    Linker linker;
+    linker.add_search_path(cooked, true);
+    std::string error;
+    ASSERT_TRUE(mirage::models::BuildSkeletalPackage(linker, package, "SK_UpperBody", cube, out, &error)) << error;
+    EXPECT_LT(fs::file_size(out), fs::file_size(package) / 10) << "the mesh, not the package";
+
+    Linker reader;
+    reader.add_search_path(cooked, true);
+    const Package& original = reader.load(package);
+    const Package& copy = reader.load(out);
+    ASSERT_EQ(copy.exports().size(), 1u);
+    const ObjectRef ref{&copy, ObjectIndex::from_export(0)};
+    EXPECT_EQ(copy.object_path(ref.index), "SK_UpperBody");
+    const SkeletalMesh mesh = read_skeletal_mesh(reader, ref);
+    const SkeletalMesh before = read_skeletal_mesh(reader, ObjectRef{&original, *original.find_export("SK_UpperBody")});
+    EXPECT_EQ(mesh.lods.at(0).vertices.size(), 24u);
+    ASSERT_EQ(mesh.materials.size(), before.materials.size());
+    for (std::size_t i = 0; i < mesh.materials.size(); ++i)
+    {
+        ASSERT_TRUE(mesh.materials[i].is_import()) << i;
+        // Imports name their objects from the package down; the original's exports, from inside it
+        const std::string was = original.object_path(before.materials[i]);
+        EXPECT_EQ(copy.object_path(mesh.materials[i]), before.materials[i].is_export() ? original.name() + "." + was : was)
+            << i;
+    }
+    // Every object property points where the original's did
+    const auto objects = [](const Package& p, const SkeletalMesh& m)
+    {
+        std::vector<std::string> found;
+        for (const Property& prop: m.properties.all())
+            if (const auto* o = std::get_if<ObjectValue>(&prop.value.value); o && !o->value.is_null())
+                found.push_back(prop.name + "=" + p.object_name(o->value));
+        return found;
+    };
+    EXPECT_EQ(objects(copy, mesh), objects(original, before));
+    EXPECT_EQ(mesh.properties.get_bool("bForceCPUSkinning"), std::optional<bool>(true));
+    fs::remove_all(out.parent_path());
+}
+
+// A skinned model with a texture of its own (the beta arms' skin and sleeves): its section shows it, a material instance
+// written after the mesh in the copy, as a static model's section does; the original's materials stay listed
+TEST(Models, SkeletalCopyShowsItsOwnTextures)
+{
+    const fs::path cooked = Cooked();
+    if (cooked.empty()) GTEST_SKIP() << "Mirror's Edge not found";
+    const fs::path package = cooked / "Characters" / "CH_TKY_Crim_Fixer_1P.upk";
+    auto cube = Cube();
+    cube.bones = {"LeftHand", "RightHand"};
+    cube.skin.assign(cube.vertices.size(), {{0, 1, 0, 0}, {0.5f, 0.5f, 0, 0}});
+    // An 8x4 uncompressed TGA, every pixel red
+    std::string tga(18, '\0');
+    tga[2] = 2;
+    tga[12] = 8;
+    tga[14] = 4;
+    tga[16] = 32;
+    tga[17] = 0x28;
+    for (int i = 0; i < 32; ++i) tga += std::string("\x00\x00\xFF\xFF", 4);
+    cube.sections[0].image = tga;
+    const fs::path out = fs::temp_directory_path() / "mirage_test_skeletal_textured" / "ch_tky_crim_fixer_1p_test.upk";
+
+    Linker linker;
+    linker.add_search_path(cooked, true);
+    std::string error;
+    ASSERT_TRUE(mirage::models::BuildSkeletalPackage(linker, package, "SK_UpperBody", cube, out, &error)) << error;
+
+    Linker reader;
+    reader.add_search_path(cooked, true);
+    const Package& original = reader.load(package);
+    const Package& copy = reader.load(out);
+    ASSERT_EQ(copy.exports().size(), 3u);		// The mesh, its texture, its material instance
+    const SkeletalMesh mesh = read_skeletal_mesh(reader, ObjectRef{&copy, ObjectIndex::from_export(0)});
+    const SkeletalMesh before = read_skeletal_mesh(reader, ObjectRef{&original, *original.find_export("SK_UpperBody")});
+    ASSERT_EQ(mesh.materials.size(), before.materials.size() + 1);
+    ASSERT_EQ(mesh.lods.at(0).sections.size(), 1u);
+    EXPECT_EQ(static_cast<std::size_t>(mesh.lods[0].sections[0].material_index), before.materials.size());
+    const ObjectIndex material = mesh.materials.back();
+    ASSERT_TRUE(material.is_export());
+    EXPECT_EQ(copy.object_path(material), "SK_UpperBody_Material_0");
+    EXPECT_EQ(copy.class_name(material), "MaterialInstanceConstant");
+    ReflectionSchema schema(reader);
+    for (const char* name : {"Core", "Engine"})
+        if (const Package* s = reader.find_package(name)) schema.add_package(*s);
+    const MaterialInfo info = read_material(reader, {&copy, material}, &schema);
+    EXPECT_EQ(copy.object_path(info.parent), mirage::models::kTexturedParent);
+    ASSERT_EQ(info.parameters.size(), 1u);
+    ASSERT_TRUE(info.parameters[0].texture.is_export());
+    const Texture2D tex = read_texture2d(reader, {&copy, info.parameters[0].texture}, &schema);
+    const Image rgba = decode_pixels(load_mip(copy, tex, 0), tex.format, 8, 4);		// Its bytes where it says
+    EXPECT_GT(rgba.rgba[0], 200);
+    EXPECT_LT(rgba.rgba[1], 50);
+    fs::remove_all(out.parent_path());
+}

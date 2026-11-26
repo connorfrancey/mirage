@@ -11,14 +11,18 @@
 
 namespace mirage::audio
 {
-	// `file` played at `volume` (0 to 1, more is louder than the file), looping until stopped when `loop`. A handle
-	// (above 0), or 0 and `error` when it can't be read or the audio device isn't there. `owner` is the mod's id.
-	int Play(const std::string& owner, const std::filesystem::path& file, float volume, bool loop, std::string* error);
-	// Stops it (nothing if it ended or isn't `owner`'s)
-	void Stop(const std::string& owner, int handle);
-	bool Playing(const std::string& owner, int handle);
-	// Every sound of `owner` stopped: the mod unloads
-	void StopAll(const std::string& owner);
-	// Sounds playing now (every mod)
-	int Count();
+    // `file` played at `volume` (0 to 1, more is louder than the file), looping until stopped when `loop`. A handle
+    // (above 0), or 0 and `error` when it can't be read or the audio device isn't there. `owner` is the mod's id.
+    int Play(const std::string& owner, const std::filesystem::path& file, float volume, bool loop, std::string* error);
+
+    // Stops it (nothing if it ended or isn't `owner`'s)
+    void Stop(const std::string& owner, int handle);
+
+    bool Playing(const std::string& owner, int handle);
+
+    // Every sound of `owner` stopped: the mod unloads
+    void StopAll(const std::string& owner);
+
+    // Sounds playing now (every mod)
+    int Count();
 }

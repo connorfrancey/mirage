@@ -113,6 +113,10 @@ memory as soon as the converted copy is built (about a second), and back when th
   original's bones (any case). Where the model's bones sit, and their rotations, are ignored: the original's are used.
 - **Pose.** The model is used as it lies in the file, so it must be modelled in the original's reference pose, in its
   place: build it on top of the original (below).
+- **Materials.** A material with textures of its own (and not named after a game material) shows them, as on a static
+  model ([Materials and textures](#materials-and-textures)). Any other section keeps the original's material at its
+  place: the model's first material gets the original's first, and so on. `mods/beta-faith` uses the first rule:
+  its arms bring the beta's skin and sleeve textures.
 - **Weights.** Every vertex needs a bone; at most 4 bones a vertex (the converter keeps the 4 strongest) and at most
   75 different bones in one material.
 - **Export.** As above, with Armature and Skinning **on**. Converting it prints its bones (`6 bone(s): skinned`).

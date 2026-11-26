@@ -8,5 +8,6 @@
 | [0004 Separate the payload from its distribution envelope](0004-archive-envelope.md) | Specified, payload implemented |
 | [0006 Inspect game objects through bounded snapshots](0006-object-inspector-snapshots.md) | Accepted |
 | [0007 Give the live REPL an independent Lua session](0007-live-repl-session.md) | Accepted |
+| [0008 Keep removed Kismet objects rooted until the level unloads](0008-reversible-kismet-removal.md) | Accepted |
 
 Use one record per durable tradeoff. Record the date, status, context, decision, reasoning, considered alternatives, consequences, and source evidence. Label retrospective comparisons when the original discussion is unavailable. When a decision changes, keep the old record and link it to its successor.

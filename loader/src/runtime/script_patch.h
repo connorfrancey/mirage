@@ -16,47 +16,61 @@
 
 namespace Classes
 {
-	class UStruct;
+    class UStruct;
 }
 
 namespace mirage::scripts
 {
-	// The function (or state) by path ("TdGame.TdMove_Jump.StartMove"), null if there is none with script
-	Classes::UStruct* Find(const std::string& path);
+    // The function (or state) by path ("TdGame.TdMove_Jump.StartMove"), null if there is none with script
+    Classes::UStruct * Find(const std::string& path);
 
-	// Its bytecode as it is now (patched or not), decoded. False and `error` if it doesn't decode.
-	bool Read(Classes::UStruct* function, UnrealLib::Script& out, std::string* error);
+    // Its bytecode as it is now (patched or not), decoded. False and `error` if it doesn't decode.
+    bool Read(Classes::UStruct* function, UnrealLib::Script& out, std::string* error);
 
-	// `script` assembled and put in place of the function's bytecode; `owner` names who did it (a mod's id). False
-	// and `error` if it can't be assembled; nothing changes then.
-	bool Apply(Classes::UStruct* function, const UnrealLib::Script& script, const std::string& owner, std::string* error);
+    // `script` assembled and put in place of the function's bytecode; `owner` names who did it (a mod's id). False
+    // and `error` if it can't be assembled; nothing changes then.
+    bool Apply(Classes::UStruct* function, const UnrealLib::Script& script, const std::string& owner,
+               std::string* error);
 
-	// The original bytecode back. Restore(owner) undoes all of one owner's patches; RestoreAll every patch (unload).
-	bool Restore(Classes::UStruct* function);
-	void RestoreOwner(const std::string& owner);
-	void RestoreAll();
-	bool Patched(Classes::UStruct* function);
-	std::string Owner(Classes::UStruct* function);		// Who patched it ("" if nobody)
+    // The original bytecode back. Restore(owner) undoes all of one owner's patches; RestoreAll every patch (unload).
+    bool Restore(Classes::UStruct* function);
 
-	// A readable listing of `script`: one line per token, indented by depth, with its memory offset and operands
-	std::string Dump(const UnrealLib::Script& script);
+    void RestoreOwner(const std::string& owner);
 
-	// The token map of the game's bytecode
-	const UnrealLib::TokenMap& Map();
+    void RestoreAll();
 
-	// A layer over functions' bytecode (script injection, step 11, runtime/inject.h). While it holds a function, Read
-	// gives the bytecode under it (what mods edit), and Apply / Restore of another owner change what is under it: the
-	// layer is laid over the new base again. Its own writes go through ApplyRaw / RestoreRaw.
-	struct Layer
-	{
-		const char* owner;
-		bool (*holds)(Classes::UStruct* function);
-		void (*base)(Classes::UStruct* function, UnrealLib::Script& out);
-		bool (*rebase)(Classes::UStruct* function, const UnrealLib::Script* base, const std::string& owner, std::string* error);
-	};
-	void SetLayer(const Layer* layer);
-	bool ApplyRaw(Classes::UStruct* function, const UnrealLib::Script& script, const std::string& owner, std::string* error);
-	bool RestoreRaw(Classes::UStruct* function);
-	// The function's own bytecode (before any patch), decoded
-	bool ReadOriginal(Classes::UStruct* function, UnrealLib::Script& out, std::string* error);
+    bool Patched(Classes::UStruct* function);
+
+    std::string Owner(Classes::UStruct* function); // Who patched it ("" if nobody)
+
+    // A readable listing of `script`: one line per token, indented by depth, with its memory offset and operands
+    std::string Dump(const UnrealLib::Script& script);
+
+    // The token map of the game's bytecode
+    const UnrealLib::TokenMap& Map();
+
+    // A layer over functions' bytecode (script injection, step 11, runtime/inject.h). While it holds a function, Read
+    // gives the bytecode under it (what mods edit), and Apply / Restore of another owner change what is under it: the
+    // layer is laid over the new base again. Its own writes go through ApplyRaw / RestoreRaw.
+    struct Layer
+    {
+        const char* owner;
+
+        bool (*holds)(Classes::UStruct* function);
+
+        void (*base)(Classes::UStruct* function, UnrealLib::Script& out);
+
+        bool (*rebase)(Classes::UStruct* function, const UnrealLib::Script* base, const std::string& owner,
+                       std::string* error);
+    };
+
+    void SetLayer(const Layer* layer);
+
+    bool ApplyRaw(Classes::UStruct* function, const UnrealLib::Script& script, const std::string& owner,
+                  std::string* error);
+
+    bool RestoreRaw(Classes::UStruct* function);
+
+    // The function's own bytecode (before any patch), decoded
+    bool ReadOriginal(Classes::UStruct* function, UnrealLib::Script& out, std::string* error);
 }

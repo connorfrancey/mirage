@@ -5,13 +5,15 @@
 
 #include <cwchar>
 
-namespace unload {
+namespace unload
+{
     inline HANDLE Event()
     {
-        static HANDLE h = [] {
+        static HANDLE h = []
+        {
             wchar_t name[64];
             std::swprintf(name, 64, L"Local\\mirage-unload-%lu", GetCurrentProcessId());
-            return CreateEventW(nullptr, TRUE, FALSE, name);   // Opens it when the test host made it first
+            return CreateEventW(nullptr, TRUE, FALSE, name); // Opens it when the test host made it first
         }();
         return h;
     }
@@ -28,7 +30,7 @@ namespace unload {
     // Poll from the menu thread. Also creates the event, so call it once early.
     inline bool Requested()
     {
-        const bool endPressed = (GetAsyncKeyState(VK_END) & 1) != 0;   // Read every time: clears the "pressed" bit
+        const bool endPressed = (GetAsyncKeyState(VK_END) & 1) != 0; // Read every time: clears the "pressed" bit
         if (endPressed && GameFocused()) return true;
         const HANDLE h = Event();
         return h && WaitForSingleObject(h, 0) == WAIT_OBJECT_0;

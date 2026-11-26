@@ -17,19 +17,21 @@
 
 namespace mirage::detours::guard
 {
-	// The thunk in front of `detour` (id: the detour's, for the fault report): what the hook, or the detour before it,
-	// calls. `original` is where the mod reads the function it calls on; at a fault the call goes on there. Thunks
-	// are never freed (a thread may be in one).
-	void* Make(void* detour, void** original, int id);
-	// The thunk runs `*original` directly from now on (its detour removed, or faulted)
-	void Disable(void* thunk);
+    // The thunk in front of `detour` (id: the detour's, for the fault report): what the hook, or the detour before it,
+    // calls. `original` is where the mod reads the function it calls on; at a fault the call goes on there. Thunks
+    // are never freed (a thread may be in one).
+    void * Make(void* detour, void** original, int id);
 
-	struct Fault
-	{
-		int id = 0;						// The detour's
-		std::uintptr_t address = 0;		// The faulting instruction
-		unsigned long code = 0;			// The exception code
-	};
-	// The faults since the last call (a few per call at most). Any thread.
-	std::vector<Fault> TakeFaults();
+    // The thunk runs `*original` directly from now on (its detour removed, or faulted)
+    void Disable(void* thunk);
+
+    struct Fault
+    {
+        int id = 0; // The detour's
+        std::uintptr_t address = 0; // The faulting instruction
+        unsigned long code = 0; // The exception code
+    };
+
+    // The faults since the last call (a few per call at most). Any thread.
+    std::vector<Fault> TakeFaults();
 }

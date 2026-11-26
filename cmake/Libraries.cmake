@@ -4,104 +4,13 @@ include(${CMAKE_CURRENT_LIST_DIR}/Versions.cmake)   # Pinned versions (fmt, spdl
 # Core: threads, ImGui, staged-build switches
 # =================================================================================================
 
-find_package(Threads REQUIRED)
-
-# Doxygen
-#find_package(Doxygen REQUIRED doxygen)
-
-# glaze
-CPMAddPackage(
-        NAME glaze
-        GITHUB_REPOSITORY stephenberry/glaze
-        GIT_TAG ${GLAZE_VERSION}
-        OPTIONS
-            "glaze_BUILD_TESTS OFF"
-            "glaze_BUILD_EXAMPLES OFF"
-)
-
-# ImGui
-CPMAddPackage(
-        NAME imgui
-        GITHUB_REPOSITORY ocornut/imgui
-        GIT_TAG ${IMGUI_VERSION}
-        DOWNLOAD_ONLY YES
-)
-if(imgui_ADDED)
-    add_library(imgui STATIC
-            ${imgui_SOURCE_DIR}/imgui.cpp
-            ${imgui_SOURCE_DIR}/imgui_draw.cpp
-            ${imgui_SOURCE_DIR}/imgui_tables.cpp
-            ${imgui_SOURCE_DIR}/imgui_widgets.cpp
-            ${imgui_SOURCE_DIR}/backends/imgui_impl_dx9.cpp
-            ${imgui_SOURCE_DIR}/backends/imgui_impl_win32.cpp
-    )
-    target_include_directories(imgui SYSTEM PUBLIC
-            ${imgui_SOURCE_DIR}
-            ${imgui_SOURCE_DIR}/backends
-    )
-    # dwmapi: imgui_impl_win32 links it with #pragma comment(lib), which MinGW ignores
-    target_link_libraries(imgui PUBLIC d3d9 dwmapi)
-endif()
-
-# Staged build, stages 0-2 (MIRAGE_BARE): only what a stage adds is downloaded and linked
-if(MIRAGE_BARE)
-    target_sources(imgui PRIVATE ${imgui_SOURCE_DIR}/imgui_demo.cpp)   # ImGui::ShowDemoWindow
-    if(MIRAGE_STAGE GREATER_EQUAL MIRAGE_STAGE_LOGGING)
-        set(_need_spdlog ON)
-    endif()
-    if(MIRAGE_STAGE GREATER_EQUAL MIRAGE_STAGE_THEMES)
-        set(_need_themes ON)
-    endif()
-else()
-    set(_need_spdlog ON)
-    set(_need_themes ON)
-endif()
+include(cmake/dependencies/Core.cmake)
 
 # =================================================================================================
 # Logging: fmt, spdlog, zstd
 # =================================================================================================
 
-if(_need_spdlog)
-    # spdlog on a separate fmt: UnrealLib links fmt::fmt too, and spdlog's bundled copy would define the same symbols
-    CPMAddPackage(
-            NAME fmt
-            GITHUB_REPOSITORY fmtlib/fmt
-            GIT_TAG ${FMT_VERSION}
-            OPTIONS
-                "FMT_INSTALL OFF"
-                "FMT_TEST OFF"
-                "FMT_DOC OFF"
-                "FMT_MODULE OFF"
-    )
-    CPMAddPackage(
-            NAME spdlog
-            GITHUB_REPOSITORY gabime/spdlog
-            GIT_TAG ${SPDLOG_VERSION}
-            OPTIONS
-                "SPDLOG_INSTALL OFF"
-                "SPDLOG_FMT_EXTERNAL ON"
-    )
-
-    # zstd: compresses the previous session's log into logs/.old/ (log.cpp) and the TAS's memory snapshots
-    # (tas/snapshot.cpp). Built by hand: zstd's own CMake project is large and sets its own runtime-library
-    # flags. The target keeps its old name; it has the decompressor too.
-    CPMAddPackage(
-            NAME zstd
-            GITHUB_REPOSITORY facebook/zstd
-            GIT_TAG ${ZSTD_VERSION}
-            DOWNLOAD_ONLY YES
-    )
-    if(zstd_ADDED)
-        file(GLOB zstd_SOURCES CONFIGURE_DEPENDS
-                ${zstd_SOURCE_DIR}/lib/common/*.c
-                ${zstd_SOURCE_DIR}/lib/compress/*.c
-                ${zstd_SOURCE_DIR}/lib/decompress/*.c
-        )
-        add_library(zstd_compress STATIC ${zstd_SOURCES})
-        target_include_directories(zstd_compress SYSTEM PUBLIC ${zstd_SOURCE_DIR}/lib)
-        target_compile_definitions(zstd_compress PRIVATE ZSTD_DISABLE_ASM XXH_NAMESPACE=ZSTD_)
-    endif()
-endif()
+include(cmake/dependencies/Logging.cmake)
 
 # =================================================================================================
 # MirageHook
@@ -168,7 +77,7 @@ endif()
 # EnTT
 CPMAddPackage(
         NAME EnTT
-        VERSION 3.1.1
+        VERSION 4.0.0
         GITHUB_REPOSITORY skypjack/entt
         # EnTT's CMakeLists screws with configuration options
         DOWNLOAD_ONLY True
@@ -179,45 +88,6 @@ if (EnTT_ADDED)
     target_include_directories(EnTT INTERFACE ${EnTT_SOURCE_DIR}/src)
     add_library(EnTT::EnTT ALIAS EnTT)
 endif()
-
-# magic_enum: enumerator names at compile time, for the file-format words that are exactly an enum's names
-# (loader/src/core/enum_names.h: mod.toml's phase and setting types, a replay's start kind and camera ease). Header only.
-CPMAddPackage(
-        NAME magic_enum
-        GITHUB_REPOSITORY Neargye/magic_enum
-        GIT_TAG ${MAGICENUM_VERSION}
-        OPTIONS
-            "MAGIC_ENUM_OPT_BUILD_EXAMPLES OFF"
-            "MAGIC_ENUM_OPT_BUILD_TESTS OFF"
-            "MAGIC_ENUM_OPT_INSTALL OFF"
-)
-target_link_libraries(${PROJECT_NAME} PRIVATE magic_enum::magic_enum)
-
-# fast_float: exact from_chars for number types, 4x to 10x faster than strtod (util/float_util.h: numbers from text)
-CPMAddPackage(
-        NAME fast_float
-        GITHUB_REPOSITORY fastfloat/fast_float
-        GIT_TAG ${FASTFLOAT_VERSION}
-        OPTIONS
-            "FASTFLOAT_TEST OFF"
-)
-target_link_libraries(${PROJECT_NAME} PRIVATE FastFloat::fast_float)
-
-# unordered_dense: open-addressing hash maps (values in one vector) where lookups are the hot part: the mesh builder's
-# edge map (render/mesh.cpp: 2x faster builds). Not the TAS page tables: measured, no gain. Header only. Unlike std::,
-# an insert or erase moves the other entries: no reference into the map may be kept across one.
-CPMAddPackage(
-        NAME unordered_dense
-        GITHUB_REPOSITORY martinus/unordered_dense
-        GIT_TAG ${UNORDERED_DENSE_VERSION}
-        DOWNLOAD_ONLY YES
-)
-if(NOT TARGET unordered_dense::unordered_dense)   # MirageHook may have fetched it first (then _ADDED is off)
-    add_library(unordered_dense INTERFACE)
-    target_include_directories(unordered_dense SYSTEM INTERFACE ${unordered_dense_SOURCE_DIR}/include)
-    add_library(unordered_dense::unordered_dense ALIAS unordered_dense)
-endif()
-target_link_libraries(${PROJECT_NAME} PRIVATE unordered_dense::unordered_dense)
 
 # imgui-filebrowser: the TAS module's Open / Save file browser, drawn with ImGui inside the menu (Windows' own dialog
 # opened behind the fullscreen game and took the cursor). Header only; the repo has no tags, so a commit is pinned.
@@ -419,19 +289,7 @@ endif()
 # Full build: utility and ImGui libraries
 # =================================================================================================
 
-# readerwriterqueue: a lock-free single-producer, single-consumer queue. Header only; MirageHook fetches the same version.
-CPMAddPackage(
-        NAME readerwriterqueue
-        GITHUB_REPOSITORY cameron314/readerwriterqueue
-        GIT_TAG ${READERWRITERQUEUE_VERSION}
-        DOWNLOAD_ONLY YES
-)
-if(NOT TARGET readerwriterqueue)
-    add_library(readerwriterqueue INTERFACE)
-    target_include_directories(readerwriterqueue SYSTEM INTERFACE ${readerwriterqueue_SOURCE_DIR})
-endif()
-
-
+include(cmake/dependencies/Util.cmake)
 
 # rapidjson
 CPMAddPackage(
@@ -491,54 +349,6 @@ if (minilzo_ADDED)
     )
 endif()
 
-
-# simdutf: Unicode validation and transcoding (UTF-8/16/32, Latin-1) with SIMD
-CPMAddPackage(
-        NAME simdutf
-        GITHUB_REPOSITORY simdutf/simdutf
-        GIT_TAG ${SIMDUTF_VERSION}
-        OPTIONS
-            "SIMDUTF_TESTS OFF"
-            "SIMDUTF_BENCHMARKS OFF"
-            "SIMDUTF_TOOLS OFF"
-            "SIMDUTF_ICONV OFF"
-            "BUILD_TESTING OFF"
-)
-
-# libuv: an event loop for sockets, pipes, timers, file watching and child processes
-CPMAddPackage(
-        NAME libuv
-        GITHUB_REPOSITORY libuv/libuv
-        GIT_TAG ${LIBUV_VERSION}
-        OPTIONS
-            "LIBUV_BUILD_SHARED OFF"
-            "LIBUV_BUILD_TESTS OFF"
-            "LIBUV_BUILD_BENCH OFF"
-            "BUILD_TESTING OFF"
-)
-
-# cpptrace: stack traces with symbols (dbghelp on Windows)
-#CPMAddPackage(
-#        NAME cpptrace
-#        GITHUB_REPOSITORY jeremy-rifkin/cpptrace
-#        GIT_TAG ${CPPTRACE_VERSION}
-#        OPTIONS
-#            "CPPTRACE_BUILD_SHARED OFF"
-#            "BUILD_SHARED_LIBS OFF"
-#)
-
-# ghc::filesystem: std::filesystem's interface as a header (paths UTF-8 on every platform)
-CPMAddPackage(
-        NAME ghc_filesystem
-        GITHUB_REPOSITORY gulrak/filesystem
-        GIT_TAG ${GHC_FILESYSTEM_VERSION}
-        DOWNLOAD_ONLY YES
-)
-if(NOT TARGET ghc_filesystem)
-    add_library(ghc_filesystem INTERFACE)
-    target_include_directories(ghc_filesystem SYSTEM INTERFACE ${ghc_filesystem_SOURCE_DIR}/include)
-endif()
-
 # DirectXMath: SIMD vector and matrix math (D3D's conventions). Header only.
 CPMAddPackage(
         NAME DirectXMath
@@ -551,111 +361,14 @@ if(NOT TARGET directxmath)
     target_include_directories(directxmath SYSTEM INTERFACE ${DirectXMath_SOURCE_DIR}/Inc)
 endif()
 
-# bitsery: binary serialization. Header only.
-CPMAddPackage(
-        NAME bitsery
-        GITHUB_REPOSITORY fraillt/bitsery
-        GIT_TAG ${BITSERY_VERSION}
-        DOWNLOAD_ONLY YES
-)
-if(NOT TARGET bitsery)
-    add_library(bitsery INTERFACE)
-    target_include_directories(bitsery SYSTEM INTERFACE ${bitsery_SOURCE_DIR}/include)
-endif()
 
-# span-lite: nonstd::span. Header only.
-CPMAddPackage(
-        NAME span-lite
-        GITHUB_REPOSITORY martinmoene/span-lite
-        GIT_TAG ${SPAN_LITE_VERSION}
-        DOWNLOAD_ONLY YES
-)
-if(NOT TARGET span_lite)
-    add_library(span_lite INTERFACE)
-    target_include_directories(span_lite SYSTEM INTERFACE ${span-lite_SOURCE_DIR}/include)
-endif()
 
-# ImGuiColorTextEdit (goossens' fork): the script editor's code editor widget (features/misc/script_editor.cpp):
-# Lua highlighting, line numbers, find and replace, markers. No CMake project: built here against our ImGui, with only
-# the Lua language definition compiled in.
-CPMAddPackage(
-        NAME ImGuiColorTextEdit
-        GITHUB_REPOSITORY goossens/ImGuiColorTextEdit
-        GIT_TAG ${IMGUICOLORTEXTINPUT_GIT_COMMIT}
-        DOWNLOAD_ONLY YES
-)
-if(ImGuiColorTextEdit_ADDED)
-    add_library(imgui_color_text_edit STATIC ${ImGuiColorTextEdit_SOURCE_DIR}/TextEditor.cpp)
-    target_include_directories(imgui_color_text_edit SYSTEM PUBLIC ${ImGuiColorTextEdit_SOURCE_DIR})
-    target_compile_definitions(imgui_color_text_edit PUBLIC TEXTEDITOR_INCLUDE_LUA)
-    target_link_libraries(imgui_color_text_edit PUBLIC imgui)
-endif()
+# =================================================================================================
+# ImGui
+# =================================================================================================
 
-# IconFontCppHeaders: ICON_FA_* names for Font Awesome 6's codepoints (the font is embedded by cmake/Fonts.cmake)
-CPMAddPackage(
-        NAME IconFontCppHeaders
-        GITHUB_REPOSITORY juliettef/IconFontCppHeaders
-        GIT_TAG ${ICONFONTCPPHEADERS_GIT_COMMIT}
-        DOWNLOAD_ONLY YES
-)
-if(IconFontCppHeaders_ADDED)
-    add_library(icon_font_headers INTERFACE)
-    target_include_directories(icon_font_headers SYSTEM INTERFACE ${IconFontCppHeaders_SOURCE_DIR})
-endif()
-
-# imgui_markdown: Markdown drawn with ImGui. Header only (the implementation is in the header).
-CPMAddPackage(
-        NAME imgui_markdown
-        GITHUB_REPOSITORY enkisoftware/imgui_markdown
-        GIT_TAG ${IMGUI_MARKDOWN_GIT_COMMIT}
-        DOWNLOAD_ONLY YES
-)
-if(imgui_markdown_ADDED)
-    add_library(imgui_markdown INTERFACE)
-    target_include_directories(imgui_markdown SYSTEM INTERFACE ${imgui_markdown_SOURCE_DIR})
-    target_link_libraries(imgui_markdown INTERFACE imgui)
-endif()
-
-# ImReflect: ImGui inputs drawn for a struct from its members (IMGUI_REFLECT(Type, a, b) then ImReflect::Input). Its
-# single header bundles visit_struct and magic_enum; std::string members need ImGui's imgui_stdlib, built here.
-CPMAddPackage(
-        NAME ImReflect
-        GITHUB_REPOSITORY Sven-vh/ImReflect
-        GIT_TAG ${IMREFLECT_GIT_COMMIT}
-        DOWNLOAD_ONLY YES
-)
-if(ImReflect_ADDED)
-    add_library(imreflect STATIC ${imgui_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp)
-    target_include_directories(imreflect SYSTEM PUBLIC ${ImReflect_SOURCE_DIR}/single_header ${imgui_SOURCE_DIR}/misc/cpp)
-    target_link_libraries(imreflect PUBLIC imgui)
-endif()
-
-# imgui-flame-graph: a flame graph widget (profiling)
-CPMAddPackage(
-        NAME imgui_flame_graph
-        GITHUB_REPOSITORY bwrsandman/imgui-flame-graph
-        GIT_TAG ${IMGUI_FLAMEGRAPH_GIT_COMMIT}
-        DOWNLOAD_ONLY YES
-)
-if(imgui_flame_graph_ADDED)
-    add_library(imgui_flame_graph STATIC ${imgui_flame_graph_SOURCE_DIR}/imgui_widget_flamegraph.cpp)
-    target_include_directories(imgui_flame_graph SYSTEM PUBLIC ${imgui_flame_graph_SOURCE_DIR})
-    target_link_libraries(imgui_flame_graph PUBLIC imgui)
-    target_compile_definitions(imgui_flame_graph PRIVATE IMGUI_DEFINE_MATH_OPERATORS)   # It uses ImVec2's + and -
-endif()
-
-# imgui_club: ImGui extras by its author; the memory editor among them. Header only.
-CPMAddPackage(
-        NAME imgui_club
-        GITHUB_REPOSITORY ocornut/imgui_club
-        GIT_TAG ${IMGUI_CLUB_GIT_COMMIT}
-        DOWNLOAD_ONLY YES
-)
-if(imgui_club_ADDED)
-    add_library(imgui_club INTERFACE)
-    target_include_directories(imgui_club SYSTEM INTERFACE ${imgui_club_SOURCE_DIR})
-    target_link_libraries(imgui_club INTERFACE imgui)
-endif()
+include(cmake/dependencies/ImGui.cmake)
+include(cmake/dependencies/LevelEditor.cmake)   # ImGuizmo (MIRAGE_LEVEL_EDITOR)
 
 # =================================================================================================
 # Linking
@@ -664,15 +377,42 @@ endif()
 target_link_libraries(${PROJECT_NAME} PRIVATE
         imgui MirageHook::MirageHook d3d9 shell32 spdlog::spdlog zstd_compress lz4_lib
         winmm Threads::Threads
-        readerwriterqueue simdutf::simdutf uv_a ghc_filesystem directxmath bitsery span_lite
+        readerwriterqueue taskflow simdutf::simdutf uv_a directxmath span_lite
         imgui_color_text_edit imgui_markdown imgui_flame_graph imgui_club icon_font_headers imreflect
-        glaze::glaze EnTT::EnTT
+        glaze::glaze EnTT::EnTT platform_folders
 )
+if(TARGET imguizmo)
+    target_link_libraries(${PROJECT_NAME} PRIVATE imguizmo)   # The level editor's gizmos
+endif()
+
+# MEMID (the Mirror's Edge Mod Identifier): native mods' embedded identities, read before their DLL loads
+# (runtime/mod_identity). Its own repository; until it has a remote, the local checkout next to this one is used
+# (-D MIRAGE_MEMID_SOURCE=<path> to point elsewhere). Only its static library is built here.
+if(MIRAGE_GAME)
+    set(MIRAGE_MEMID_SOURCE "${CMAKE_SOURCE_DIR}/../lib/MEMID" CACHE PATH "MEMID's source tree")
+    if(NOT EXISTS "${MIRAGE_MEMID_SOURCE}/CMakeLists.txt")
+        message(FATAL_ERROR "MEMID not found at ${MIRAGE_MEMID_SOURCE}: set MIRAGE_MEMID_SOURCE to its checkout")
+    endif()
+    CPMAddPackage(
+            NAME MEMID
+            SOURCE_DIR ${MIRAGE_MEMID_SOURCE}
+            OPTIONS
+                "MEMID_BUILD_SHARED OFF"
+                "MEMID_BUILD_TOOLS OFF"
+                "MEMID_BUILD_TESTS OFF"
+                "MEMID_BUILD_EXAMPLES OFF"
+                "MEMID_ENABLE_INSTALL OFF"
+    )
+    target_link_libraries(${PROJECT_NAME} PRIVATE memid::memid)
+endif()
+if(TARGET visual_node_system)
+    target_link_libraries(${PROJECT_NAME} PRIVATE visual_node_system)   # The Kismet editor's node graph
+endif()
 if(MIRAGE_GAME)
     target_link_libraries(${PROJECT_NAME} PRIVATE
             mirage::sdk
             UnrealLib::Linker UnrealLib::Assets UnrealLib::Writer UnrealLib::Compiler UnrealLib::Decompiler
-            lua::lua toml11::toml11 stb_headers
+            lua::lua toml11::toml11 stb_headers platform_folders
             Zydis dbghelp   # Zydis (built for MirageHook) and dbghelp: the crash handler's disassembly and symbols
     )
     target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_SOURCE_DIR}/loader/include)   # mirage/api.h: the mod ABI

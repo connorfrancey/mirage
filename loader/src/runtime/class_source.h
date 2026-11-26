@@ -22,48 +22,52 @@
 
 namespace Classes
 {
-	class UClass;
+    class UClass;
 }
 
 namespace mirage::classes
 {
-	struct BuiltClass
-	{
-		std::filesystem::path package;		// The package file
-		std::string className;				// The class it holds (the file's stem)
-		bool cached = false;				// It was there already: not built again
-		double seconds = 0.0;				// Building it (with reading the game's packages the first time)
-	};
+    struct BuiltClass
+    {
+        std::filesystem::path package; // The package file
+        std::string className; // The class it holds (the file's stem)
+        bool cached = false; // It was there already: not built again
+        double seconds = 0.0; // Building it (with reading the game's packages the first time)
+    };
 
-	// `uc` built into a package; `owner` (a mod's id) resolves its native("Name") declarations. Any thread (it doesn't
-	// touch the engine); one build at a time. False and `error` (the compiler's errors, "MirageBouncePad.uc line 12:
-	// ...") if it doesn't build.
-	bool BuildSource(const std::filesystem::path& uc, BuiltClass& out, std::string* error, const std::string& owner = "");
+    // `uc` built into a package; `owner` (a mod's id) resolves its native("Name") declarations. Any thread (it doesn't
+    // touch the engine); one build at a time. False and `error` (the compiler's errors, "MirageBouncePad.uc line 12:
+    // ...") if it doesn't build.
+    bool BuildSource(const std::filesystem::path& uc, BuiltClass& out, std::string* error,
+                     const std::string& owner = "");
 
-	// BuildSource, then the class loaded from the package. Game thread. nullptr and `error` if either fails.
-	Classes::UClass* LoadSource(const std::filesystem::path& uc, std::string* error, BuiltClass* built = nullptr,
-								const std::string& owner = "");
+    // BuildSource, then the class loaded from the package. Game thread. nullptr and `error` if either fails.
+    Classes::UClass * LoadSource(const std::filesystem::path& uc, std::string* error, BuiltClass* built = nullptr,
+                                 const std::string& owner = "");
 
-	// A class described rather than written
-	struct ClassSpec
-	{
-		std::string name, extends;
-		bool placeable = false;
-		std::vector<std::string> vars;			// "float Strength", "var() int Count" (the `var` is optional)
-		std::vector<std::string> functions;		// "Touch": an override, the parent's declaration with an empty body;
-												// "function int Count()": a new one (also with an empty body)
-		std::vector<std::string> defaults;		// "Strength=1500.0"
-		std::string extra;						// More UnrealScript, as written (states, structs, functions with bodies)
-	};
-	// The `.uc` source for `spec`. False and `error` if a function to override isn't in the parent classes.
-	bool GenerateSource(const ClassSpec& spec, std::string& out, std::string* error);
-	// GenerateSource, written to <mirage>\classes\generated\<owner>\<Name>.uc, built and loaded. Game thread.
-	Classes::UClass* DefineClass(const ClassSpec& spec, const std::string& owner, std::string* error, BuiltClass* built = nullptr);
+    // A class described rather than written
+    struct ClassSpec
+    {
+        std::string name, extends;
+        bool placeable = false;
+        std::vector<std::string> vars; // "float Strength", "var() int Count" (the `var` is optional)
+        std::vector<std::string> functions; // "Touch": an override, the parent's declaration with an empty body;
+        // "function int Count()": a new one (also with an empty body)
+        std::vector<std::string> defaults; // "Strength=1500.0"
+        std::string extra; // More UnrealScript, as written (states, structs, functions with bodies)
+    };
 
-	// The declaration of `function` as `parent` (or a class above it) declares it: "event Touch(Actor Other, ...)".
-	// Empty and `error` if there is none.
-	std::string ParentDeclaration(const std::string& parent, const std::string& function, std::string* error);
+    // The `.uc` source for `spec`. False and `error` if a function to override isn't in the parent classes.
+    bool GenerateSource(const ClassSpec& spec, std::string& out, std::string* error);
 
-	// The game's packages read for building, released (memory)
-	void Release();
+    // GenerateSource, written to <mirage>\classes\generated\<owner>\<Name>.uc, built and loaded. Game thread.
+    Classes::UClass * DefineClass(const ClassSpec& spec, const std::string& owner, std::string* error,
+                                  BuiltClass* built = nullptr);
+
+    // The declaration of `function` as `parent` (or a class above it) declares it: "event Touch(Actor Other, ...)".
+    // Empty and `error` if there is none.
+    std::string ParentDeclaration(const std::string& parent, const std::string& function, std::string* error);
+
+    // The game's packages read for building, released (memory)
+    void Release();
 }

@@ -8,10 +8,10 @@
 
 namespace mirage::lua
 {
-	namespace
-	{
-		// Run with the mirage table and the metatable as its arguments
-		constexpr std::string_view kSource = R"lua(
+    namespace
+    {
+        // Run with the mirage table and the metatable as its arguments
+        constexpr std::string_view kSource = R"lua(
 local mirage, V = ...
 V.__index = V
 V.__name = "mirage.vec"
@@ -66,33 +66,35 @@ function V:lerp(b, t) local x, y, z = parts(b); return new(self.x + (x - self.x)
 function V:copy() return new(self.x, self.y, self.z) end
 function V:unpack() return self.x, self.y, self.z end
 )lua";
-	}
+    }
 
-	bool InstallVec(lua_State* L, int mirageIndex)
-	{
-		mirageIndex = lua_absindex(L, mirageIndex);
-		if (luaL_loadbufferx(L, kSource.data(), kSource.size(), "=mirage.vec", "t") != LUA_OK) {
-			lua_pop(L, 1);
-			return false;
-		}
-		lua_pushvalue(L, mirageIndex);
-		luaL_newmetatable(L, kVecMeta);
-		if (lua_pcall(L, 2, 0, 0) != LUA_OK) {
-			lua_pop(L, 1);
-			return false;
-		}
-		return true;
-	}
+    bool InstallVec(lua_State* L, int mirageIndex)
+    {
+        mirageIndex = lua_absindex(L, mirageIndex);
+        if (luaL_loadbufferx(L, kSource.data(), kSource.size(), "=mirage.vec", "t") != LUA_OK)
+        {
+            lua_pop(L, 1);
+            return false;
+        }
+        lua_pushvalue(L, mirageIndex);
+        luaL_newmetatable(L, kVecMeta);
+        if (lua_pcall(L, 2, 0, 0) != LUA_OK)
+        {
+            lua_pop(L, 1);
+            return false;
+        }
+        return true;
+    }
 
-	void PushVec(lua_State* L, float x, float y, float z)
-	{
-		lua_createtable(L, 0, 3);
-		lua_pushnumber(L, x);
-		lua_setfield(L, -2, "x");
-		lua_pushnumber(L, y);
-		lua_setfield(L, -2, "y");
-		lua_pushnumber(L, z);
-		lua_setfield(L, -2, "z");
-		luaL_setmetatable(L, kVecMeta);
-	}
+    void PushVec(lua_State* L, float x, float y, float z)
+    {
+        lua_createtable(L, 0, 3);
+        lua_pushnumber(L, x);
+        lua_setfield(L, -2, "x");
+        lua_pushnumber(L, y);
+        lua_setfield(L, -2, "y");
+        lua_pushnumber(L, z);
+        lua_setfield(L, -2, "z");
+        luaL_setmetatable(L, kVecMeta);
+    }
 }

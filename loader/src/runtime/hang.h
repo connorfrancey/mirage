@@ -16,34 +16,37 @@
 
 namespace mirage::hang
 {
-	void Start();						// After the game layer is up; joined in Stop
-	void Stop();
+    void Start(); // After the game layer is up; joined in Stop
+    void Stop();
 
-	void BeatGame();					// Game thread, every engine tick
-	void BeatRender();					// Render thread, every frame
-	void SetLoading(bool loading);		// A level is loading: long ticks are normal
+    void BeatGame(); // Game thread, every engine tick
+    void BeatRender(); // Render thread, every frame
+    void SetLoading(bool loading); // A level is loading: long ticks are normal
 
-	struct Settings
-	{
-		bool enabled = true;
-		double gameSeconds = 10.0;		// No engine tick for this long: the game thread is hung
-		double renderSeconds = 10.0;	// No frame for this long (in the foreground): the render thread is hung
-		bool sampleStack = true;		// Suspend the stuck thread for a moment to read where it is
-	};
-	void Configure(const Settings& settings);
-	Settings Configured();
+    struct Settings
+    {
+        bool enabled = true;
+        double gameSeconds = 10.0; // No engine tick for this long: the game thread is hung
+        double renderSeconds = 10.0; // No frame for this long (in the foreground): the render thread is hung
+        bool sampleStack = true; // Suspend the stuck thread for a moment to read where it is
+    };
 
-	struct Status
-	{
-		bool watching = false;
-		double sinceGameBeat = 0.0, sinceRenderBeat = 0.0;	// Seconds
-		std::uint64_t hangs = 0;
-		bool hungNow = false;
-		std::string last;				// The last hang: which thread, how long, where
-	};
-	Status GetStatus();
+    void Configure(const Settings& settings);
 
-	// Where the game thread is now (its instruction, then code addresses on its stack: "MirrorsEdge.exe+0x... < ..."),
-	// "" if it can't be read. For long calls that are allowed to run (SetLoading): what they are doing. Not the game thread.
-	std::string WhereIsGameThread();
+    Settings Configured();
+
+    struct Status
+    {
+        bool watching = false;
+        double sinceGameBeat = 0.0, sinceRenderBeat = 0.0; // Seconds
+        std::uint64_t hangs = 0;
+        bool hungNow = false;
+        std::string last; // The last hang: which thread, how long, where
+    };
+
+    Status GetStatus();
+
+    // Where the game thread is now (its instruction, then code addresses on its stack: "MirrorsEdge.exe+0x... < ..."),
+    // "" if it can't be read. For long calls that are allowed to run (SetLoading): what they are doing. Not the game thread.
+    std::string WhereIsGameThread();
 }

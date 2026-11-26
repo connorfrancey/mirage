@@ -41,29 +41,34 @@
 
 namespace mirage::content
 {
-	class Set;		// One mod's content
+    class Set; // One mod's content
 
-	// Reads the content folders of a mod. Problems (an unreadable file, a bad value) go to `problems`; what could be
-	// read is kept.
-	std::shared_ptr<Set> Load(const std::string& modId, const std::vector<std::filesystem::path>& folders,
-							  std::vector<std::string>& problems);
-	bool Empty(const Set& set);
+    // Reads the content folders of a mod. Problems (an unreadable file, a bad value) go to `problems`; what could be
+    // read is kept.
+    std::shared_ptr<Set> Load(const std::string& modId, const std::vector<std::filesystem::path>& folders, std::vector<std::string>& problems);
 
-	// On / off. Game thread.
-	void Apply(Set& set);
-	void Restore(Set& set);
-	bool Applied(const Set& set);
+    bool Empty(const Set& set);
 
-	// Every applied set again: after a level load (new instances, objects of the level). Game thread.
-	void Register(std::shared_ptr<Set> set);
-	void Unregister(const Set& set);
-	void ReapplyAll();
+    // On / off. Game thread.
+    void Apply(Set& set);
 
-	struct Stats
-	{
-		int objects = 0, values = 0, missing = 0;	// Values applied; missing: objects or properties not found
-		int replacements = 0;						// Replacement assets the content has
-		std::vector<std::string> notes;				// The first problems
-	};
-	Stats GetStats(const Set& set);
+    void Restore(Set& set);
+
+    bool Applied(const Set& set);
+
+    // Every applied set again: after a level load (new instances, objects of the level). Game thread.
+    void Register(std::shared_ptr<Set> set);
+
+    void Unregister(const Set& set);
+
+    void ReapplyAll();
+
+    struct Stats
+    {
+        int objects = 0, values = 0, missing = 0; // Values applied; missing: objects or properties not found
+        int replacements = 0; // Replacement assets the content has
+        std::vector<std::string> notes; // The first problems
+    };
+
+    Stats GetStats(const Set& set);
 }

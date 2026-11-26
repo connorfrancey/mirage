@@ -19,14 +19,14 @@
 
 namespace mirage::mods
 {
-	struct Resolution
-	{
-		std::vector<std::string> order;					// Ids to load, in load order
-		std::map<std::string, std::string> excluded;	// Id -> why it isn't loaded
-		std::vector<std::string> warnings;				// Optional dependencies that couldn't be honoured, ...
-	};
+    struct Resolution
+    {
+        std::vector<std::string> order; // Ids to load, in load order
+        std::map<std::string, std::string> excluded; // Id -> why it isn't loaded
+        std::vector<std::string> warnings; // Optional dependencies that couldn't be honoured, ...
+    };
 
-	// `off`: mods not to load, id -> reason (turned off by the user, crashed last time)
-	Resolution Resolve(const std::vector<Manifest>& mods, const semver::Version& runtime,
-					   const std::map<std::string, std::string>& off = {});
+    // `off`: mods not to load, id -> reason (turned off by the user, crashed last time)
+    Resolution Resolve(const std::vector<Manifest>& mods, const semver::Version& runtime,
+                       const std::map<std::string, std::string>& off = {});
 }

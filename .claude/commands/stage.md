@@ -6,9 +6,9 @@ allowed-tools: Bash(git log:*), Bash(git status:*), Bash(python:*), Read, Grep
 
 Report the status of a stage of the Mirage plan. Read only; change nothing.
 
-1. Pick the stage. If `$ARGUMENTS` is a number, that step. Otherwise the current one: in `docs/mirage-plan.md`, read
-   "Order and dependencies" (the build order line and "The next ten steps") and take the first step in that order whose
-   `**Status (...)**` paragraph doesn't say it is done (a step with no Status paragraph is not started).
+1. Pick the stage. If `$ARGUMENTS` is a number, that step. Otherwise the current one: in `../../docs/plan/mirage-plan.md`, read
+   "Order" (the **Sequence:** line) and take the first step in that order whose `**Status (...)**` sentence doesn't
+   say it is done (a step with no Status sentence is not started).
 2. From that step's `### N.` section give: its title and priority, its milestone in one line, and from its Status
    paragraph what is done and what is left (the "except ..." and "Next:" parts). Name hard dependencies that are not done.
 3. Evidence from the repository:

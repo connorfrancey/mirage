@@ -61,78 +61,84 @@
 
 namespace mirage::mods
 {
-	enum class Phase : std::uint8_t { Early, Engine, World };
-	const char* PhaseName(Phase p);
+    enum class Phase : std::uint8_t { Early, Engine, World };
 
-	struct SettingDecl
-	{
-		enum class Type : std::uint8_t { Bool, Int, Float, String, Choice, Key, Color };
-		std::string key, name, description, module, format;
-		Type type = Type::Bool;
-		bool boolDefault = false;
-		std::int64_t intDefault = 0;		// Int, Key; Choice: the index of the default option
-		double floatDefault = 0.0;
-		std::string stringDefault;
-		bool hasRange = false;
-		double min = 0.0, max = 0.0, step = 0.0;
-		std::vector<std::string> options;
-		std::array<float, 4> colorDefault{1.f, 1.f, 1.f, 1.f};	// Color: RGBA 0..1 ("#RRGGBB" or "#RRGGBBAA")
-		bool operator==(const SettingDecl&) const = default;
-	};
-	const char* SettingTypeName(SettingDecl::Type t);
+    const char * PhaseName(Phase p);
 
-	// [actions.<name>]: an input action the mod reacts to (step 8), `key` the engine's key name ("SpaceBar", "Q",
-	// "LeftMouseButton"); the mod gets MIRAGE_EVENT_ACTION when the game gets that key (real or a TAS's)
-	struct ActionDecl
-	{
-		std::string name, key, description, label;
-		keys::Chord chord;
-		bool operator==(const ActionDecl&) const = default;
-	};
+    struct SettingDecl
+    {
+        enum class Type : std::uint8_t { Bool, Int, Float, String, Choice, Key, Color };
 
-	struct Dependency
-	{
-		std::string id;
-		semver::Range range;
-	};
+        std::string key, name, description, module, format;
+        Type type = Type::Bool;
+        bool boolDefault = false;
+        std::int64_t intDefault = 0; // Int, Key; Choice: the index of the default option
+        double floatDefault = 0.0;
+        std::string stringDefault;
+        bool hasRange = false;
+        double min = 0.0, max = 0.0, step = 0.0;
+        std::vector<std::string> options;
+        std::array<float, 4> colorDefault{1.f, 1.f, 1.f, 1.f}; // Color: RGBA 0..1 ("#RRGGBB" or "#RRGGBBAA")
+        bool operator==(const SettingDecl&) const = default;
+    };
 
-	struct Manifest
-	{
-		std::string id, name, description, game;
-		semver::Version version;
-		std::vector<std::string> authors;
-		semver::Range mirage = semver::Range::Any();
-		std::string entry;				// "" = no native code
-		std::string lua;				// "" = no Lua code (resolved against the folder by Load)
-		std::string dotnet;				// "" = no C# code
-		Phase phase = Phase::Engine;
-		bool hotReload = false;			// Default: true when there is no entry DLL (C# assemblies unload: they reload too)
-		std::vector<std::string> content;
-		std::vector<Dependency> required, optional, incompatible;
-		std::vector<SettingDecl> settings;	// In the order of the file
-		std::vector<ActionDecl> actions;	// In the order of the file
-		std::filesystem::path actionsFile, settingsFile;	// Relative to dir
-		std::filesystem::path dir;		// Load: the folder mod.toml is in
-	};
+    const char * SettingTypeName(SettingDecl::Type t);
 
-	struct Parsed
-	{
-		std::optional<Manifest> manifest;	// nullopt when there are errors
-		std::vector<std::string> errors, warnings;
-	};
+    // [actions.<name>]: an input action the mod reacts to (step 8), `key` the engine's key name ("SpaceBar", "Q",
+    // "LeftMouseButton"); the mod gets MIRAGE_EVENT_ACTION when the game gets that key (real or a TAS's)
+    struct ActionDecl
+    {
+        std::string name, key, description, label;
+        keys::Chord chord;
 
-	// `text` is the content of a mod.toml, `source` names it in messages. Doesn't touch the file system: a missing
-	// `lua` stays empty (Load fills in main.lua when the file exists).
-	Parsed Parse(std::string_view text, const std::string& source = "mod.toml");
-	// <dir>/mod.toml: Parse, plus the checks that need the folder (the files it names exist, the id is the folder's
-	// name)
-	Parsed Load(const std::filesystem::path& dir);
+        bool operator==(const ActionDecl&) const = default;
+    };
 
-	// Find immediate child folders with a mod.toml, sorted by path. Load validates each manifest separately.
-	std::vector<std::filesystem::path> FindInstalledMods(const std::filesystem::path& root);
+    struct Dependency
+    {
+        std::string id;
+        semver::Range range;
+    };
 
-	// <mods folder>/disabled.toml: the mods the player switched off in the mod manager, not loaded at the next start
-	//   off = ["hello", "retexture"]
-	std::set<std::string> ReadDisabled(const std::filesystem::path& folder);
-	bool WriteDisabled(const std::filesystem::path& folder, const std::set<std::string>& ids);
+    struct Manifest
+    {
+        std::string id, name, description, game;
+        semver::Version version;
+        std::vector<std::string> authors;
+        semver::Range mirage = semver::Range::Any();
+        std::string entry; // "" = no native code
+        std::string lua; // "" = no Lua code (resolved against the folder by Load)
+        std::string dotnet; // "" = no C# code
+        Phase phase = Phase::Engine;
+        bool hotReload = false; // Default: true when there is no entry DLL (C# assemblies unload: they reload too)
+        std::vector<std::string> content;
+        std::vector<Dependency> required, optional, incompatible;
+        std::vector<SettingDecl> settings; // In the order of the file
+        std::vector<ActionDecl> actions; // In the order of the file
+        std::filesystem::path actionsFile, settingsFile; // Relative to dir
+        std::filesystem::path dir; // Load: the folder mod.toml is in
+    };
+
+    struct Parsed
+    {
+        std::optional<Manifest> manifest; // nullopt when there are errors
+        std::vector<std::string> errors, warnings;
+    };
+
+    // `text` is the content of a mod.toml, `source` names it in messages. Doesn't touch the file system: a missing
+    // `lua` stays empty (Load fills in main.lua when the file exists).
+    Parsed Parse(std::string_view text, const std::string& source = "mod.toml");
+
+    // <dir>/mod.toml: Parse, plus the checks that need the folder (the files it names exist, the id is the folder's
+    // name)
+    Parsed Load(const std::filesystem::path& dir);
+
+    // Find immediate child folders with a mod.toml, sorted by path. Load validates each manifest separately.
+    std::vector<std::filesystem::path> FindInstalledMods(const std::filesystem::path& root);
+
+    // <mods folder>/disabled.toml: the mods the player switched off in the mod manager, not loaded at the next start
+    //   off = ["hello", "retexture"]
+    std::set<std::string> ReadDisabled(const std::filesystem::path& folder);
+
+    bool WriteDisabled(const std::filesystem::path& folder, const std::set<std::string>& ids);
 }

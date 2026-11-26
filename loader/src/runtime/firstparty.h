@@ -11,15 +11,16 @@
 
 namespace mirage::firstparty
 {
-	struct File
-	{
-		const char* path;					// "<mod id>/main.lua", '/' separated
-		const unsigned char* data;			// nullptr: a native mod's DLL, in the DLL's resources
-		std::size_t size;
-		int resource;						// Its RCDATA id (cmake/FirstPartyMods.cmake)
-	};
-	std::span<const File> Files();			// Generated
+    struct File
+    {
+        const char* path; // "<mod id>/main.lua", '/' separated
+        const unsigned char* data; // nullptr: a native mod's DLL, in the DLL's resources
+        std::size_t size;
+        int resource; // Its RCDATA id (cmake/FirstPartyMods.cmake)
+    };
 
-	// Writes them under `modsDir` where missing or different. Returns how many files were written.
-	int Install(const std::filesystem::path& modsDir);
+    std::span<const File> Files(); // Generated
+
+    // Writes them under `modsDir` where missing or different. Returns how many files were written.
+    int Install(const std::filesystem::path& modsDir);
 }

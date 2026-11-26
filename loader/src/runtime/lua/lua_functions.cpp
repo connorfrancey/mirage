@@ -3,15 +3,15 @@
 
 namespace mirage::mods
 {
-	LuaFunctions::LuaFunctions(const char* t, std::initializer_list<luaL_Reg> list) : table(t), fns(list)
-	{
-		fns.push_back({nullptr, nullptr});
-		All().push_back(this);
-	}
+    LuaFunctions::LuaFunctions(const char* t, std::initializer_list<luaL_Reg> list) : table(t), fns(list)
+    {
+        fns.push_back({nullptr, nullptr});
+        All().push_back(this);
+    }
 
-	std::vector<const LuaFunctions*>& LuaFunctions::All()
-	{
-		static std::vector<const LuaFunctions*> all;
-		return all;
-	}
+    std::vector<const LuaFunctions *>& LuaFunctions::All()
+    {
+        static std::vector<const LuaFunctions *> all;
+        return all;
+    }
 }

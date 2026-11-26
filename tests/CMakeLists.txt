@@ -3,6 +3,7 @@
 
 add_executable(mirage_tests
         test_math.cpp
+        test_level_editor_scene.cpp
         test_float_util.cpp
         test_cache_system.cpp
         test_mesh.cpp
@@ -81,14 +82,14 @@ target_include_directories(mirage_tests PRIVATE ${CMAKE_SOURCE_DIR}/loader/src $
         ${CMAKE_BINARY_DIR}/generated)   # symbols_toml.inc
 target_compile_definitions(mirage_tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
         MIRAGE_EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/examples")
-target_link_libraries(mirage_tests PRIVATE GTest::gtest_main zstd_compress imgui imgui_color_text_edit spdlog::spdlog toml11::toml11 MirageHook::MirageHook Zydis magic_enum::magic_enum unordered_dense::unordered_dense rapidhash::rapidhash FastFloat::fast_float)
+target_link_libraries(mirage_tests PRIVATE GTest::gtest_main glm::glm-header-only zstd_compress imgui imgui_color_text_edit spdlog::spdlog toml11::toml11 MirageHook::MirageHook Zydis magic_enum::magic_enum unordered_dense::unordered_dense rapidhash::rapidhash FastFloat::fast_float)
 if(MSVC)
   target_compile_options(mirage_tests PRIVATE /W4 /permissive- /utf-8)
 endif()
 
 # glaze and ImReflect, used as Mirage uses them
 target_sources(mirage_tests PRIVATE test_libraries.cpp)
-target_link_libraries(mirage_tests PRIVATE glaze::glaze imreflect)
+target_link_libraries(mirage_tests PRIVATE glaze::glaze imreflect taskflow)
 
 # mirage.vec runs in a plain Lua state (Lua is built with the game layer)
 if(TARGET lua::lua)

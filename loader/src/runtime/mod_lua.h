@@ -30,17 +30,21 @@
 
 namespace mirage::mods
 {
-	class LuaMod;
-	struct LuaModDeleter
-	{
-		void operator()(LuaMod* m) const;
-	};
-	using LuaModPtr = std::unique_ptr<LuaMod, LuaModDeleter>;
+    class LuaMod;
 
-	// Runs `file` (the mod's main.lua) for `mod`. nullptr and `error` when it doesn't load or run.
-	LuaModPtr LoadLua(const MirageApi* api, MirageMod* mod, const std::filesystem::path& file, std::string& error);
-	// Lua's memory use (bytes) of a loaded mod
-	std::size_t LuaMemory(const LuaMod& m);
-	// The console's line run in the mod's state (an expression first, else statements; print captured). Game thread.
-	lua::Result EvalLua(LuaMod& m, const std::string& code, std::string& printed);
+    struct LuaModDeleter
+    {
+        void operator()(LuaMod* m) const;
+    };
+
+    using LuaModPtr = std::unique_ptr<LuaMod, LuaModDeleter>;
+
+    // Runs `file` (the mod's main.lua) for `mod`. nullptr and `error` when it doesn't load or run.
+    LuaModPtr LoadLua(const MirageApi* api, MirageMod* mod, const std::filesystem::path& file, std::string& error);
+
+    // Lua's memory use (bytes) of a loaded mod
+    std::size_t LuaMemory(const LuaMod& m);
+
+    // The console's line run in the mod's state (an expression first, else statements; print captured). Game thread.
+    lua::Result EvalLua(LuaMod& m, const std::string& code, std::string& printed);
 }

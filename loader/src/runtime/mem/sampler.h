@@ -24,48 +24,52 @@
 
 namespace mirage::mem::sampler
 {
-	enum class Mode { Off, Sampled, Full };
+    enum class Mode { Off, Sampled, Full };
 
-	void SetMode(Mode mode, std::size_t intervalBytes = 256 * 1024);
-	Mode CurrentMode();
-	std::size_t Interval();
+    void SetMode(Mode mode, std::size_t intervalBytes = 256 * 1024);
 
-	// operator new / delete (runtime/memory.cpp): cheap unless this allocation is sampled
-	void OnAlloc(void* p, std::size_t bytes, TagId tag) noexcept;
-	void OnFree(void* p) noexcept;
+    Mode CurrentMode();
 
-	std::uint32_t Generation();			// Samples taken so far: a mark for "since"
-	void Clear();						// Forgets every record (they are then neither reported nor matched on free)
+    std::size_t Interval();
 
-	struct Site
-	{
-		std::uint32_t stack = 0;
-		std::vector<std::uintptr_t> frames;
-		TagId tag = 0;					// Of its first live sample
-		std::uint64_t liveBytes = 0;	// Estimated
-		std::uint64_t liveBlocks = 0;	// Estimated
-		std::uint32_t samples = 0;		// Live samples
-		std::uint64_t oldestAgeMs = 0;
-	};
+    // operator new / delete (runtime/memory.cpp): cheap unless this allocation is sampled
+    void OnAlloc(void* p, std::size_t bytes, TagId tag) noexcept;
 
-	struct Report
-	{
-		Mode mode = Mode::Off;
-		std::size_t interval = 0;
-		std::uint64_t samples = 0, dropped = 0;			// Taken so far, dropped (table full)
-		std::size_t tableUsed = 0, tableCapacity = 0;
-		std::size_t stacksUsed = 0, stacksCapacity = 0;
-		std::uint64_t liveBytes = 0, liveBlocks = 0;	// Estimated, of the samples taken since `since`
-		std::uint64_t liveByTag[kMaxTags] = {};
-		std::uint64_t longLivedBytes = 0;				// Live for over a minute (estimated)
-		// Bytes freed by how long they lived (estimated): < 16 ms (within a frame), < 1 s, < 1 min, < 10 min, longer
-		std::uint64_t lifetime[5] = {};
-		std::vector<Site> sites;						// Most live bytes first
-	};
-	// What is live of the samples taken since generation `since` (0: all), the `top` biggest stacks; `thread`: only
-	// what that thread allocated (0: every thread)
-	Report Snapshot(std::uint32_t since = 0, std::size_t top = 20, std::uint32_t thread = 0);
+    void OnFree(void* p) noexcept;
 
-	// "Mirage.dll+0x1234" for each frame (module + offset, like the crash log; no symbol files needed)
-	std::string Describe(std::uintptr_t address);
+    std::uint32_t Generation(); // Samples taken so far: a mark for "since"
+    void Clear(); // Forgets every record (they are then neither reported nor matched on free)
+
+    struct Site
+    {
+        std::uint32_t stack = 0;
+        std::vector<std::uintptr_t> frames;
+        TagId tag = 0; // Of its first live sample
+        std::uint64_t liveBytes = 0; // Estimated
+        std::uint64_t liveBlocks = 0; // Estimated
+        std::uint32_t samples = 0; // Live samples
+        std::uint64_t oldestAgeMs = 0;
+    };
+
+    struct Report
+    {
+        Mode mode = Mode::Off;
+        std::size_t interval = 0;
+        std::uint64_t samples = 0, dropped = 0; // Taken so far, dropped (table full)
+        std::size_t tableUsed = 0, tableCapacity = 0;
+        std::size_t stacksUsed = 0, stacksCapacity = 0;
+        std::uint64_t liveBytes = 0, liveBlocks = 0; // Estimated, of the samples taken since `since`
+        std::uint64_t liveByTag[kMaxTags] = {};
+        std::uint64_t longLivedBytes = 0; // Live for over a minute (estimated)
+        // Bytes freed by how long they lived (estimated): < 16 ms (within a frame), < 1 s, < 1 min, < 10 min, longer
+        std::uint64_t lifetime[5] = {};
+        std::vector<Site> sites; // Most live bytes first
+    };
+
+    // What is live of the samples taken since generation `since` (0: all), the `top` biggest stacks; `thread`: only
+    // what that thread allocated (0: every thread)
+    Report Snapshot(std::uint32_t since = 0, std::size_t top = 20, std::uint32_t thread = 0);
+
+    // "Mirage.dll+0x1234" for each frame (module + offset, like the crash log; no symbol files needed)
+    std::string Describe(std::uintptr_t address);
 }

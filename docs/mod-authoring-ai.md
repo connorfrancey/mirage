@@ -124,6 +124,15 @@ Target the wave used by the cue. Mirage replaces the sample and updates its dura
 The game still controls the cue's volume, looping, and spatial behavior. Enable the mod before opening the level with
 the wave. Packages already opened keep their current version until the game restarts.
 
+### Add or replace an animation
+
+Place a clip at `content/animations/<Name>.json`. A clip holds raw keys for each bone it changes. The format is
+described in `loader/src/runtime/anim.h` under "Custom animations", and `mods/mirage-blink` has examples. A new name
+adds a sequence that Lua or the Animation Browser plays by that name. If the name matches one of the player's game
+sequences, in any case, the clip stands in for that sequence while the mod is enabled. Gameplay then plays it, and
+the game's notifies stay in place. Disabling the mod restores the game's keys. `mods/beta-faith` uses this to replace
+every first-person unarmed sequence with the beta's version.
+
 ## Complex mod · a session peak-speed tracker
 
 **Goal.** Sample player movement on the game thread, publish a short HUD string to the render callback, and clear the recorded peak on demand or when the player’s session changes. Keep the peak calculation in a separate Lua module so it can be tested with synthetic values.

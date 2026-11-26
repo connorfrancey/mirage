@@ -18,38 +18,43 @@
 
 namespace mirage::files
 {
-	// Hooks in place (idempotent). False if a hook couldn't be made, logged.
-	bool Install();
-	// Hooks gone (at unload: before the hooks are shut down).
-	void Uninstall();
+    // Hooks in place (idempotent). False if a hook couldn't be made, logged.
+    bool Install();
 
-	// Builds the copy of `original` and returns its file (empty: none, the original is opened).
-	using Builder = std::function<std::filesystem::path(const std::filesystem::path& original)>;
+    // Hooks gone (at unload: before the hooks are shut down).
+    void Uninstall();
 
-	// The whole table at once: original -> copy for the copies that exist, and the originals whose copy `build` makes
-	// when the game first opens them. Paths are compared as full, case-insensitive paths.
-	void Set(const std::map<std::filesystem::path, std::filesystem::path>& copies,
-			 const std::set<std::filesystem::path>& onDemand, Builder build);
+    // Builds the copy of `original` and returns its file (empty: none, the original is opened).
+    using Builder = std::function<std::filesystem::path(const std::filesystem::path& original)>;
 
-	// A new table is on its way (a mod's content is being worked out on a worker): while pending, a package the game
-	// hasn't opened yet waits for it (at most 20 s) before its file is decided, so a level that loads right after a mod
-	// switches on gets the mod's copies, not the originals for the rest of the session. Any thread.
-	void SetPending(bool pending);
+    // The whole table at once: original -> copy for the copies that exist, and the originals whose copy `build` makes
+    // when the game first opens them. Paths are compared as full, case-insensitive paths.
+    void Set(const std::map<std::filesystem::path, std::filesystem::path>& copies,
+             const std::set<std::filesystem::path>& onDemand, Builder build);
 
-	// The menu's own reads of the originals, on this thread, while one of these lives: never redirected.
-	struct Bypass
-	{
-		Bypass();
-		~Bypass();
-		Bypass(const Bypass&) = delete;
-		Bypass& operator=(const Bypass&) = delete;
-	};
+    // A new table is on its way (a mod's content is being worked out on a worker): while pending, a package the game
+    // hasn't opened yet waits for it (at most 20 s) before its file is decided, so a level that loads right after a mod
+    // switches on gets the mod's copies, not the originals for the rest of the session. Any thread.
+    void SetPending(bool pending);
 
-	// Whether an open of `original` now gives a copy (one held for the session, in the table, or to be made on demand)
-	bool Redirects(const std::filesystem::path& original);
-	// Packages opened this session whose file no longer matches the table (a change waiting for a restart)
-	int Held();
+    // The menu's own reads of the originals, on this thread, while one of these lives: never redirected.
+    struct Bypass
+    {
+        Bypass();
 
-	unsigned long long Redirected();	// Opens answered with a copy so far
-	unsigned long long Built();			// Copies made on demand so far
+        ~Bypass();
+
+        Bypass(const Bypass&) = delete;
+
+        Bypass& operator=(const Bypass&) = delete;
+    };
+
+    // Whether an open of `original` now gives a copy (one held for the session, in the table, or to be made on demand)
+    bool Redirects(const std::filesystem::path& original);
+
+    // Packages opened this session whose file no longer matches the table (a change waiting for a restart)
+    int Held();
+
+    unsigned long long Redirected(); // Opens answered with a copy so far
+    unsigned long long Built(); // Copies made on demand so far
 }

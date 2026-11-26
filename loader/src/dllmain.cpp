@@ -29,6 +29,7 @@
 #include "runtime/detours.h"
 #include "runtime/fhooks.h"
 #include "runtime/classes.h"
+#include "runtime/kismet.h"
 #include "runtime/kismet_layers.h"
 #include "runtime/kismet_trace.h"
 #include "runtime/triggers.h"
@@ -63,84 +64,97 @@
 #include "theme.h"
 
 // Logs each startup step and how long it took, so a hang or crash shows which step it was in.
-template <class F>
-static auto Step(const char* name, F&& f)
+template<class F>
+static auto Step(const char *name, F &&f)
 {
     spdlog::info("Startup: {}...", name);
     const ULONGLONG start = GetTickCount64();
-    struct Done {
-        const char* name; ULONGLONG start;
+    struct Done
+    {
+        const char *name;
+        ULONGLONG start;
         ~Done() { spdlog::info("Startup: {} done ({} ms)", name, GetTickCount64() - start); }
     } done{name, start};
     return f();
 }
+
 #define STARTUP_STEP(call) Step(#call, [&] { return call; })
 
 static void Run(HMODULE module)
 {
     const ULONGLONG attachedAt = GetTickCount64();
-    spdlog::info("MirrorsEdgeMenu attached{}", testmode::Enabled() ? " (test mode: failed checks break instead of a dialog)" : "");
+    spdlog::info("MirrorsEdgeMenu attached{}",
+                 testmode::Enabled() ? " (test mode: failed checks break instead of a dialog)" : "");
     diag::LogStartup(module);
     diag::InstallCrashLogger(module);
-    testmode::Install([](const char* message) {
+    testmode::Install([](const char *message)
+    {
         spdlog::critical("Debug check failed: {}", message);
         spdlog::default_logger()->flush();
     });
-    unload::Requested();   // Creates the unload event before anything can go wrong
-    const bool selfTest = selftest::Requested();   // `selftest` file next to the DLL: see selftest.h
-    if (selfTest) diag::LogGameCrashesUntil(~0ull);    // Every crash, the game's too, with its stack
-    if (selfTest) config::SetAutoSave(false);      // The test changes settings: never into the player's config
+    unload::Requested(); // Creates the unload event before anything can go wrong
+    const bool selfTest = selftest::Requested(); // `selftest` file next to the DLL: see selftest.h
+    if (selfTest) diag::LogGameCrashesUntil(~0ull); // Every crash, the game's too, with its stack
+    if (selfTest) config::SetAutoSave(false); // The test changes settings: never into the player's config
 
-    STARTUP_STEP(clk::Init());                // Before anything measures time (scheduler, caches)
-    prof::Start();                            // Tracy builds only: profiler threads (stopped after the hooks are gone)
-    STARTUP_STEP(theme::Init());              // themes/ folder + built-in theme files
-    STARTUP_STEP(modules::Init());            // Every module registered with MEM_MODULE
+    STARTUP_STEP(clk::Init()); // Before anything measures time (scheduler, caches)
+    prof::Start(); // Tracy builds only: profiler threads (stopped after the hooks are gone)
+    STARTUP_STEP(theme::Init()); // themes/ folder + built-in theme files
+    STARTUP_STEP(modules::Init()); // Every module registered with MEM_MODULE
 #if MIRAGE_GAME
     // Mirage mods (mods\<id>\mod.toml): found and ordered now, the early phase loaded before the config and the
     // scheduler see the modules. The self-test also loads its test mods (selftest-mods, put there by `mirage game-test`).
-    STARTUP_STEP(mirage::firstparty::Install(paths::Dir() / "mods"));   // The menu's own mods, at this DLL's version
+    STARTUP_STEP(mirage::firstparty::Install(paths::Dir() / "mods")); // The menu's own mods, at this DLL's version
     STARTUP_STEP(mirage::mods::Discover(selfTest ? std::vector{paths::Dir() / "mods", paths::Dir() / "selftest-mods"}
-                                                 : std::vector{paths::Dir() / "mods"}));
+        : std::vector{paths::Dir() / "mods"}));
     STARTUP_STEP(mirage::mods::LoadPhase(mirage::mods::Phase::Early));
-    diag::SetCrashAttributor([](const void* address, unsigned long code, bool* guarded) {
+    diag::SetCrashAttributor([](const void *address, unsigned long code, bool *guarded)
+    {
         return mirage::mods::AttributeCrash(address, code, guarded);
     });
 #endif
-    STARTUP_STEP(modules::ApplyDefaults());   // Modules flagged enabledByDefault
-    STARTUP_STEP(config::Load());             // Saved state overrides the defaults
-    devmode::ApplyBuild();                    // A developer build (mirage --dev) switches developer mode on
-    STARTUP_STEP(sched::Init());              // Run order of the modules' OnTick
+    STARTUP_STEP(modules::ApplyDefaults()); // Modules flagged enabledByDefault
+    STARTUP_STEP(config::Load()); // Saved state overrides the defaults
+    devmode::ApplyBuild(); // A developer build (mirage --dev) switches developer mode on
+    STARTUP_STEP(sched::Init()); // Run order of the modules' OnTick
 
     const bool installed = STARTUP_STEP(hooks::Install());
 #if MIRAGE_GAME
     // Package opens are followed from now on (a package keeps the file it first got: runtime/file_redirect.h), before
     // the engine-phase mods turn their content on
-    if (installed) STARTUP_STEP(mirage::files::Install());
+    if (installed)
+        STARTUP_STEP(mirage::files::Install());
 #endif
-    spdlog::info("Hardware: {}", hw::Get().Summary());   // After the hooks: they add the GPU
+    spdlog::info("Hardware: {}", hw::Get().Summary()); // After the hooks: they add the GPU
     {
         const auto space = crashhandler::analyzer::GameAddressSpace();
         spdlog::info("Memory: {} MB of address space ({})", space.totalMb,
-                     space.largeAddressAware ? "MirrorsEdge.exe is Large Address Aware"
-                                             : "MirrorsEdge.exe isn't Large Address Aware: the installer gives it 4 GB");
+                     space.largeAddressAware
+                         ? "MirrorsEdge.exe is Large Address Aware"
+                         : "MirrorsEdge.exe isn't Large Address Aware: the installer gives it 4 GB");
     }
     if (installed)
     {
 #if MIRAGE_GAME
         // Fatal crashes get a report instead of the game's dialog (runtime/crash_reporter.h): the hooks are up now
         STARTUP_STEP(mirage::crash::Install());
-        if (selfTest) mirage::crash::SetUnattended(true);   // A crash mid-test ends the game (the tool sees it), no window waits
+        if (selfTest) mirage::crash::SetUnattended(true);
+        // A crash mid-test ends the game (the tool sees it), no window waits
 #endif
         // Background tasks (core/tasks.h) and the event bus's queued deliveries: the render thread now, the game thread
         // once the game layer is up
         const auto toRender = [](std::function<void()> fn) { hooks::RunOnRenderThread(std::move(fn)); };
         tasks::SetDispatcher(tasks::On::RenderThread, toRender);
         events::SetDispatcher(events::Where::RenderThread, toRender);
-        events::SetDispatcher(events::Where::Worker, [](std::function<void()> fn) { tasks::Run(std::move(fn), {tasks::Priority::Normal, "event"}); });
+        events::SetDispatcher(events::Where::Worker, [](std::function<void()> fn)
+        {
+            tasks::Run(std::move(fn), {tasks::Priority::Normal, "event"});
+        });
         STARTUP_STEP(tasks::Start());
         // From here modules added later (mods of the engine and world phases, hot reloads) join on the render thread,
         // with their saved state and a place in the scheduler
-        modules::Start([](std::function<void()> fn) { hooks::RunOnRenderThread(std::move(fn)); }, [](Module& m) {
+        modules::Start([](std::function<void()> fn) { hooks::RunOnRenderThread(std::move(fn)); }, [](Module &m)
+        {
             if (!config::ApplySaved(m) && m.enabledByDefault) m.SetEnabled(true);
             sched::AddModule(m);
         });
@@ -149,52 +163,59 @@ static void Run(HMODULE module)
         const bool gameReady = STARTUP_STEP(game::Init());
         if (gameReady)
         {
-            mirage::classes::Prepare();          // Mods' classes (step 12): the engine's loader found on a worker
-            mirage::maps::Install();             // Mods' maps in the level select (step 13): the config lookup hooked
-            game::RunOnGameThread([] { crashhandler::symbols::Refresh(); });   // The crash handler's engine names
-            mirage::mods::game_api::WireChanges();   // Mods' transactions (step 15) write through the runtime's writer
+            mirage::classes::Prepare(); // Mods' classes (step 12): the engine's loader found on a worker
+            mirage::maps::Install(); // Mods' maps in the level select (step 13): the config lookup hooked
+            game::RunOnGameThread([] { crashhandler::symbols::Refresh(); }); // The crash handler's engine names
+            mirage::mods::game_api::WireChanges(); // Mods' transactions (step 15) write through the runtime's writer
             // The world phase's mods load on the first tick after a level has loaded
             static std::atomic<bool> levelLoaded{false}, worldLoaded{false}, startFinished{false};
-            game::OnLevelLoad([](bool finished) {
+            game::OnLevelLoad([](bool finished)
+            {
                 mirage::mods::DispatchLevelLoad(finished, finished ? game::MapName() : std::string());
                 mirage::mem::OnLevelLoad(finished, finished ? game::MapName() : std::string());
                 mirage::hang::SetLoading(!finished);
                 events::Bus().Publish(events::LevelLoad{finished, finished ? game::MapName() : std::string()});
-                if (!finished) return;
-                crashhandler::symbols::Refresh();   // Names for the engine's code in crash reports (classes may have loaded)
+                if (!finished)
+                {
+                    mirage::kismet::ReleaseKept(); // Kismet objects kept for an undo belong to the old level
+                    return;
+                }
+                crashhandler::symbols::Refresh();
+                // Names for the engine's code in crash reports (classes may have loaded)
                 levelLoaded = true;
                 mirage::layers::OnLevelLoaded();
                 mirage::kismet_layers::OnLevelLoaded();
                 mirage::kismet_trace::Invalidate();
                 mirage::routes::OnLevelLoaded();
                 mirage::world_events::OnLevelLoaded();
-                mirage::reflect::ClearCache();   // Classes of the old level's packages are gone
-                mirage::hooks::Retry();          // Functions hooked before they were loaded, or gone with the level
-                mirage::content::ReapplyAll();   // Content mods' overrides on the level's objects
+                mirage::reflect::ClearCache(); // Classes of the old level's packages are gone
+                mirage::hooks::Retry(); // Functions hooked before they were loaded, or gone with the level
+                mirage::content::ReapplyAll(); // Content mods' overrides on the level's objects
             });
-            game::OnTick([](float seconds) {
+            game::OnTick([](float seconds)
+            {
                 mirage::hang::BeatGame();
                 if (levelLoaded && !worldLoaded.exchange(true)) mirage::mods::LoadPhase(mirage::mods::Phase::World);
                 // The start got through once a level with a player is up; the main menu is one (it loads before the
                 // level-load hook is in, so waiting for a level load would count quitting from the menu as a failed start)
                 if (!startFinished && game::Pawn() && !startFinished.exchange(true))
-                    mirage::mods::StartupFinished();     // No safe mode next time
-                mirage::actions::Tick();         // Mods' input actions the engine got since the last tick (step 8)
+                    mirage::mods::StartupFinished(); // No safe mode next time
+                mirage::actions::Tick(); // Mods' input actions the engine got since the last tick (step 8)
                 mirage::mods::DispatchTick(seconds);
-                mirage::world_events::Tick();    // Actors added and removed, levels streamed, restarts (step 14)
-                mirage::layers::Tick();          // Mods' level additions: spawned, respawned at restarts, removed
-                mirage::kismet_layers::Tick();   // Mods' Kismet layers: applied at level loads, undone at unload
-                mirage::kismet_trace::Tick();    // The Kismet execution trace (nothing while no mod has it on)
-                mirage::triggers::Tick();        // Mods' triggers: stay callbacks, gone ones dropped
-                mirage::pieces::Tick();          // Mods' swing poles and ziplines: the player near one gets it
-                mirage::movers::Tick();          // Mods' moving platforms: moved toward where they were sent
-                mirage::moves::Tick(seconds);    // Mods' own moves: in the player's pawn, enter / tick / leave callbacks
-                mirage::maps::Tick();            // Mods' maps: registered as mods load and unload
-                mirage::anim::Tick();            // Mods' animations: on the player's meshes, again for a new pawn
-                mirage::models::TickSkeletal();  // Skeletal meshes replaced in memory, once their copies are built
+                mirage::world_events::Tick(); // Actors added and removed, levels streamed, restarts (step 14)
+                mirage::layers::Tick(); // Mods' level additions: spawned, respawned at restarts, removed
+                mirage::kismet_layers::Tick(); // Mods' Kismet layers: applied at level loads, undone at unload
+                mirage::kismet_trace::Tick(); // The Kismet execution trace (nothing while no mod has it on)
+                mirage::triggers::Tick(); // Mods' triggers: stay callbacks, gone ones dropped
+                mirage::pieces::Tick(); // Mods' swing poles and ziplines: the player near one gets it
+                mirage::movers::Tick(); // Mods' moving platforms: moved toward where they were sent
+                mirage::moves::Tick(seconds); // Mods' own moves: in the player's pawn, enter / tick / leave callbacks
+                mirage::maps::Tick(); // Mods' maps: registered as mods load and unload
+                mirage::anim::Tick(); // Mods' animations: on the player's meshes, again for a new pawn
+                mirage::models::TickSkeletal(); // Skeletal meshes replaced in memory, once their copies are built
                 mirage::options_menu::Install(); // Mods' settings in the pause menu (hooks, once)
-                mirage::options_menu::Tick();    // ... and their page's sliders read
-                mirage::routes::Tick(seconds);   // Time-trial routes: the run in progress
+                mirage::options_menu::Tick(); // ... and their page's sliders read
+                mirage::routes::Tick(seconds); // Time-trial routes: the run in progress
                 modules::Tick();
             });
             // The mods' other events: deaths, the player's move state, keys
@@ -206,7 +227,8 @@ static void Run(HMODULE module)
             STARTUP_STEP(levels::Init());
             // The memory manager (runtime/mem/manager.h): a cache scheduler job, after the object queries made theirs.
             // Under pressure it also tells the mods (MIRAGE_EVENT_MEMORY_PRESSURE), and its report lists their Lua memory.
-            mirage::mem::AddPressureHandler("Mods", 100, [](mirage::mem::Level level, bool) {
+            mirage::mem::AddPressureHandler("Mods", 100, [](mirage::mem::Level level, bool)
+            {
                 mirage::mods::DispatchMemoryPressure(static_cast<int>(level));
                 return std::size_t{0};
             });
@@ -215,19 +237,19 @@ static void Run(HMODULE module)
             const auto toGame = [](std::function<void()> fn) { game::RunOnGameThread(std::move(fn)); };
             tasks::SetDispatcher(tasks::On::GameThread, toGame);
             events::SetDispatcher(events::Where::GameThread, toGame);
-            STARTUP_STEP(mirage::hang::Start());   // Watches the game thread's ticks and the render thread's frames
-            STARTUP_STEP(mirage::mods::LoadPhase(mirage::mods::Phase::Engine));   // The game layer is up
+            STARTUP_STEP(mirage::hang::Start()); // Watches the game thread's ticks and the render thread's frames
+            STARTUP_STEP(mirage::mods::LoadPhase(mirage::mods::Phase::Engine)); // The game layer is up
             // Hot reload: mods whose files changed, checked twice a second (game thread, between the modules' ticks).
             // Normal priority: free unless the mods folders changed, and a save must not wait out a busy menu's deferrals
-            sched::AddTask("Mirage mod reload", {0.5f, sched::Priority::Normal, {}, {}}, [] { mirage::mods::ReloadChanged(); });
+            sched::AddTask("Mirage mod reload", {0.5f, sched::Priority::Normal, {}, {}},
+                           [] { mirage::mods::ReloadChanged(); });
 #if MIRAGE_FEATURE_INPUT
             // The engine's input, seen (mods' input state) and injected (the self-test's key presses)
             if (!STARTUP_STEP(tas::engine::Init()) || !tas::input::Install())
                 spdlog::warn("Input hooks unavailable: their patterns were not found");
-            else mirage::actions::Install();     // Mods' input actions (mod.toml [actions.<name>])
+            else mirage::actions::Install(); // Mods' input actions (mod.toml [actions.<name>])
 #endif
-        }
-        else
+        } else
         {
             spdlog::error("Game integration unavailable: the menu works, game modules do nothing");
         }
@@ -235,7 +257,7 @@ static void Run(HMODULE module)
         spdlog::info("Built without game integration (no game features enabled): menu only");
 #endif
 
-        sig::Game().Save();   // The pattern scans of startup: the next start skips them
+        sig::Game().Save(); // The pattern scans of startup: the next start skips them
         spdlog::info("Startup finished in {} ms; waiting for the game to draw a frame (EndScene)",
                      GetTickCount64() - attachedAt);
 
@@ -243,7 +265,7 @@ static void Run(HMODULE module)
         // d3d9 than the one the game draws with (a wrapper/overlay), or the game is not rendering (minimized).
         const ULONGLONG installedAt = GetTickCount64();
         bool warnedNoFrames = false;
-        if (selfTest) selftest::Run();   // Returns when the test is done: unload then
+        if (selfTest) selftest::Run(); // Returns when the test is done: unload then
         while (!selfTest && !unload::Requested())
         {
             Sleep(50);
@@ -251,38 +273,37 @@ static void Run(HMODULE module)
             {
                 warnedNoFrames = true;
                 spdlog::error("EndScene hook has not run 10 s after installing: the menu cannot draw. The game is "
-                              "minimized/not rendering, or draws through another d3d9 (see the Module lines above)");
+                    "minimized/not rendering, or draws through another d3d9 (see the Module lines above)");
             }
         }
         spdlog::info("Unload requested: unloading (EndScene ran {} times)", hooks::EndSceneCalls());
-        selftest::Shutdown();   // A run started from the Test module: stopped, settings put back (needs the hooks)
+        selftest::Shutdown(); // A run started from the Test module: stopped, settings put back (needs the hooks)
 
 #if MIRAGE_GAME
-        mirage::hang::Stop();   // Unloading stalls the threads on purpose: no hang reports for it
+        mirage::hang::Stop(); // Unloading stalls the threads on purpose: no hang reports for it
 #endif
-        config::Save();         // Save before DisableAll so the enabled state is kept
-        modules::DisableAll();  // Modules queue their cleanup on the game thread...
+        config::Save(); // Save before DisableAll so the enabled state is kept
+        modules::DisableAll(); // Modules queue their cleanup on the game thread...
 #if MIRAGE_GAME
-        game::Shutdown();       // ...which we wait for before the hooks go away
+        game::Shutdown(); // ...which we wait for before the hooks go away
 #endif
-        tasks::Stop();          // Background tasks: queued ones dropped, running ones asked to stop, workers joined
+        tasks::Stop(); // Background tasks: queued ones dropped, running ones asked to stop, workers joined
 #if MIRAGE_GAME
-        mirage::mem::Stop();         // Saves what it learnt about the levels; no pressure events to mods from here
-        mirage::hooks::RemoveAll();  // Functions back to their own code before this DLL goes
-        mirage::detours::RemoveAll();   // Mods' detours, before the hooks are shut down
-        mirage::textures::Shutdown();   // Its worker, and the package file redirects (hooks too)
-        mirage::inject::RemoveAll();    // Injections out (their functions rebuilt), the stub's native slot freed
-        mirage::scripts::RestoreAll();  // Patched functions back to their own bytecode
-        mirage::inject::ReleaseNativeSlots();   // Mod natives out of the engine's table: no bytecode calls them now
-        mirage::crash::Uninstall();     // The game's own crash handling back, before the hooks are shut down
+        mirage::mem::Stop(); // Saves what it learnt about the levels; no pressure events to mods from here
+        mirage::hooks::RemoveAll(); // Functions back to their own code before this DLL goes
+        mirage::detours::RemoveAll(); // Mods' detours, before the hooks are shut down
+        mirage::textures::Shutdown(); // Its worker, and the package file redirects (hooks too)
+        mirage::inject::RemoveAll(); // Injections out (their functions rebuilt), the stub's native slot freed
+        mirage::scripts::RestoreAll(); // Patched functions back to their own bytecode
+        mirage::inject::ReleaseNativeSlots(); // Mod natives out of the engine's table: no bytecode calls them now
+        mirage::crash::Uninstall(); // The game's own crash handling back, before the hooks are shut down
 #endif
         hooks::Uninstall();
 #if MIRAGE_GAME
-        mirage::mods::UnloadAll();   // Nothing calls into a mod any more
+        mirage::mods::UnloadAll(); // Nothing calls into a mod any more
 #endif
         if (selfTest) selftest::Finish(true);
-    }
-    else
+    } else
     {
         config::Save();
         modules::DisableAll();
@@ -292,7 +313,7 @@ static void Run(HMODULE module)
         if (selfTest) selftest::Finish(false);
     }
 
-    prof::Stop();           // After the hooks: nothing records zones any more
+    prof::Stop(); // After the hooks: nothing records zones any more
     spdlog::info("Unloading");
     testmode::Uninstall();
     diag::RemoveCrashLogger();
@@ -303,7 +324,7 @@ static void Run(HMODULE module)
 // loaded" check can't catch two copies arriving at the same moment, so the first one to get here owns the process.
 // False when another copy holds the process. `claim` is closed at unload (nullptr if the mutex couldn't be created at
 // all: then nothing is guarded, and this copy runs anyway).
-static bool ClaimProcess(HANDLE& claim)
+static bool ClaimProcess(HANDLE &claim)
 {
     wchar_t name[64];
     swprintf_s(name, L"Local\\MirrorsEdgeMenu-%lu", GetCurrentProcessId());
@@ -337,27 +358,31 @@ static DWORD WINAPI MainThread(LPVOID param)
     logging::Init();
     HANDLE claim = ClaimOrLeave(module);
 
-    failsafe::Start([](const char* message) {   // First: it must work even if anything after this hangs
+    failsafe::Start([](const char *message)
+    {
+        // First: it must work even if anything after this hangs
         spdlog::critical("{}", message);
         spdlog::default_logger()->flush();
     });
-    failsafe::OnKill([] { mirage::mods::ForgetStart(); });   // A deliberate quit: no safe mode at the next start
+    failsafe::OnKill([] { mirage::mods::ForgetStart(); }); // A deliberate quit: no safe mode at the next start
     spdlog::info("Failsafe: {} force-quits the game, even when it stops responding", failsafe::kName);
 #ifdef _MSC_VER
-    __try { Run(module); }
-    __except (diag::LogFatal(GetExceptionInformation(), "Menu thread")) {}   // Logs, then the crash goes on as before
+    __try { Run(module); } __except (diag::LogFatal(GetExceptionInformation(), "Menu thread"))
+    {
+    } // Logs, then the crash goes on as before
 #else
     Run(module);
 #endif
     failsafe::Stop();
     logging::Shutdown();
-    if (claim) CloseHandle(claim);   // Last: a copy injected after this unload may run
+    if (claim) CloseHandle(claim); // Last: a copy injected after this unload may run
     FreeLibraryAndExitThread(module, 0);
 }
 
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID)
 {
-    if (reason == DLL_PROCESS_ATTACH) {
+    if (reason == DLL_PROCESS_ATTACH)
+    {
         DisableThreadLibraryCalls(module);
         if (HANDLE h = CreateThread(nullptr, 0, MainThread, module, 0, nullptr))
             CloseHandle(h);

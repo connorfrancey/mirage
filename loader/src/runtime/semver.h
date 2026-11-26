@@ -19,41 +19,48 @@
 
 namespace mirage::semver
 {
-	struct Version
-	{
-		std::uint32_t major = 0, minor = 0, patch = 0;
-		std::string pre;		// "beta.2" (without the '-'); empty for a release
-		std::string build;		// "+..." metadata: kept, never compared
+    struct Version
+    {
+        std::uint32_t major = 0, minor = 0, patch = 0;
+        std::string pre; // "beta.2" (without the '-'); empty for a release
+        std::string build; // "+..." metadata: kept, never compared
 
-		// "1.2.3", "1.2.3-rc.1+abc"; nullopt (and `error`) when it isn't one
-		static std::optional<Version> Parse(std::string_view text, std::string* error = nullptr);
-		std::string ToString() const;
-	};
-	// -1, 0, 1 (build metadata ignored, pre-releases per semver 2.0.0 rule 11)
-	int Compare(const Version& a, const Version& b);
-	inline bool operator==(const Version& a, const Version& b) { return Compare(a, b) == 0; }
-	inline bool operator<(const Version& a, const Version& b) { return Compare(a, b) < 0; }
+        // "1.2.3", "1.2.3-rc.1+abc"; nullopt (and `error`) when it isn't one
+        static std::optional<Version> Parse(std::string_view text, std::string* error = nullptr);
 
-	class Range
-	{
-	public:
-		// nullopt (and `error`) when the text isn't a range
-		static std::optional<Range> Parse(std::string_view text, std::string* error = nullptr);
-		static Range Any();
+        std::string ToString() const;
+    };
 
-		bool Matches(const Version& v) const;
-		const std::string& Text() const { return text_; }
+    // -1, 0, 1 (build metadata ignored, pre-releases per semver 2.0.0 rule 11)
+    int Compare(const Version& a, const Version& b);
 
-	private:
-		enum class Op : std::uint8_t { Eq, Lt, Le, Gt, Ge };
-		struct Comparator
-		{
-			Op op;
-			Version v;
-		};
-		std::vector<std::vector<Comparator>> sets_;	// Any set whose comparators all hold
-		std::string text_;
+    inline bool operator==(const Version& a, const Version& b) { return Compare(a, b) == 0; }
+    inline bool operator<(const Version& a, const Version& b) { return Compare(a, b) < 0; }
 
-		static bool AddComparator(std::string_view token, std::vector<Comparator>& out, std::string* error);
-	};
+    class Range
+    {
+    public:
+        // nullopt (and `error`) when the text isn't a range
+        static std::optional<Range> Parse(std::string_view text, std::string* error = nullptr);
+
+        static Range Any();
+
+        bool Matches(const Version& v) const;
+
+        const std::string& Text() const { return text_; }
+
+    private:
+        enum class Op : std::uint8_t { Eq, Lt, Le, Gt, Ge };
+
+        struct Comparator
+        {
+            Op op;
+            Version v;
+        };
+
+        std::vector<std::vector<Comparator> > sets_; // Any set whose comparators all hold
+        std::string text_;
+
+        static bool AddComparator(std::string_view token, std::vector<Comparator>& out, std::string* error);
+    };
 }

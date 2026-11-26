@@ -24,40 +24,46 @@
 
 namespace mirage::crash
 {
-	enum class Mode { Mirage = 0, Game = 1 };	// Who handles a fatal crash
+    enum class Mode { Mirage = 0, Game = 1 }; // Who handles a fatal crash
 
-	void Install();				// After hooks::Install (the hooks are up); before the game can crash
-	void Uninstall();
-	void SetMode(Mode mode);
-	Mode GetMode();
-	void SetOpenReport(bool open);				// Open the report in Notepad once the game is gone (no crash window)
-	void SetWindow(bool show);					// The crash window for a fatal crash (crashhandler/window.h)
-	void SetFatalDump(bool dump);				// A fatal crash writes a minidump (on unless the self-test turns it off)
-	// Nobody is there to answer (the self-test runs unattended): a fatal crash writes its report and ends the game,
-	// without the crash window waiting for a click or Notepad opening.
-	void SetUnattended(bool unattended);
-	// The analysis of the last report written (crashhandler/analysis.h). False if none.
-	bool LastAnalysis(crashhandler::Analysis& out);
+    void Install(); // After hooks::Install (the hooks are up); before the game can crash
+    void Uninstall();
 
-	// Writes a report for `ep` now (the self-test, a hang report). Returns the report's path ("" if it failed). Does not
-	// end the process. `dump`: a minidump next to it too (tens of MB; a fatal crash always gets one), written by the
-	// helper process mirage_crashdump.exe (loader/crashdump/): dbghelp suspends every thread of the process it dumps, and
-	// from inside the game it deadlocked when one of them held a lock it needed. Without the helper, only a fatal crash
-	// is dumped (from inside).
-	std::wstring WriteReport(const EXCEPTION_POINTERS* ep, const char* title, bool dump = true);
+    void SetMode(Mode mode);
 
-	// mirage\crashlogs: crash-<time>.miragecrashlog (plain text) and .dmp; at the next start the reports move to
-	// crashlogs\.old as .miragecrashlog.zst (zstd, like logs\.old), the newest 100 kept. List and ReadReport read both.
-	std::filesystem::path Folder();
+    Mode GetMode();
 
-	struct Report
-	{
-		std::filesystem::path path;
-		std::string summary;					// The first lines (what, where, suspected)
-		std::filesystem::file_time_type time;
-	};
-	std::vector<Report> List(std::size_t max = 20);	// Newest first, archived ones too
-	// The newest crash report from a session before this one that hasn't been shown yet (and marks it shown)
-	bool TakeUnseen(Report& out);
-	std::string ReadReport(const std::filesystem::path& path, std::size_t maxBytes = 64 * 1024);	// Plain or .zst
+    void SetOpenReport(bool open); // Open the report in Notepad once the game is gone (no crash window)
+    void SetWindow(bool show); // The crash window for a fatal crash (crashhandler/window.h)
+    void SetFatalDump(bool dump); // A fatal crash writes a minidump (on unless the self-test turns it off)
+    // Nobody is there to answer (the self-test runs unattended): a fatal crash writes its report and ends the game,
+    // without the crash window waiting for a click or Notepad opening.
+    void SetUnattended(bool unattended);
+
+    // The analysis of the last report written (crashhandler/analysis.h). False if none.
+    bool LastAnalysis(crashhandler::Analysis& out);
+
+    // Writes a report for `ep` now (the self-test, a hang report). Returns the report's path ("" if it failed). Does not
+    // end the process. `dump`: a minidump next to it too (tens of MB; a fatal crash always gets one), written by the
+    // helper process mirage_crashdump.exe (loader/crashdump/): dbghelp suspends every thread of the process it dumps, and
+    // from inside the game it deadlocked when one of them held a lock it needed. Without the helper, only a fatal crash
+    // is dumped (from inside).
+    std::wstring WriteReport(const EXCEPTION_POINTERS* ep, const char* title, bool dump = true);
+
+    // mirage\crashlogs: crash-<time>.miragecrashlog (plain text) and .dmp; at the next start the reports move to
+    // crashlogs\.old as .miragecrashlog.zst (zstd, like logs\.old), the newest 100 kept. List and ReadReport read both.
+    std::filesystem::path Folder();
+
+    struct Report
+    {
+        std::filesystem::path path;
+        std::string summary; // The first lines (what, where, suspected)
+        std::filesystem::file_time_type time;
+    };
+
+    std::vector<Report> List(std::size_t max = 20); // Newest first, archived ones too
+    // The newest crash report from a session before this one that hasn't been shown yet (and marks it shown)
+    bool TakeUnseen(Report& out);
+
+    std::string ReadReport(const std::filesystem::path& path, std::size_t maxBytes = 64 * 1024); // Plain or .zst
 }

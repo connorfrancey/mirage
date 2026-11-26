@@ -89,7 +89,7 @@ implementation's header, `tests/test_abi.cpp`, the Lua binding and C#'s `Mod.cs`
 
 ## Phase 4: the docs (2 days)
 
-1. `docs/mirage-plan.md` is 190 KB and mixes the plan, status reports and investigation notes. Keep the plan and a
+1. `plan/mirage-plan.md` is 190 KB and mixes the plan, status reports and investigation notes. Keep the plan and a
    short status per step in it; move each step's findings (how the game spawns bots, how states are found, the
    movement survey) into `docs/notes/<topic>.md`, linked from the step.
 2. Fill or delete the stubs: `docs/FEATURES.md`, `docs/TOOLS.md`, `docs/LIBRARIES.md` (referenced by `CLAUDE.md`'s

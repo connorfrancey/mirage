@@ -4,9 +4,11 @@
 #include <glaze/glaze.hpp>
 #include <imgui.h>
 #include <ImReflect.hpp>
+#include <taskflow/taskflow.hpp>
 
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -56,4 +58,24 @@ TEST(Libraries, ImReflectDrawsAStruct)
 	EXPECT_NE(volume, 0u);
 	EXPECT_EQ(s.volume, 50);		// Drawn, not changed
 	ImGui::DestroyContext();
+}
+
+// Taskflow: a diamond graph (A before B and C, both before D) on a small executor
+TEST(Libraries, TaskflowGraph)
+{
+	tf::Executor executor(2);
+	tf::Taskflow flow;
+	std::atomic<int> order{0};
+	int a = -1, b = -1, c = -1, d = -1;
+	auto A = flow.emplace([&] { a = order++; });
+	auto B = flow.emplace([&] { b = order++; });
+	auto C = flow.emplace([&] { c = order++; });
+	auto D = flow.emplace([&] { d = order++; });
+	A.precede(B, C);
+	D.succeed(B, C);
+	executor.run(flow).wait();
+	EXPECT_EQ(a, 0);
+	EXPECT_GT(b, a);
+	EXPECT_GT(c, a);
+	EXPECT_EQ(d, 3);
 }

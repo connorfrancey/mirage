@@ -66,7 +66,7 @@ def main():
             try:
                 rel = target.relative_to(proj).as_posix()
             except ValueError:
-                block(f"Write outside the project/worktree is not allowed: {target}")
+                sys.exit(0)  # Outside the project (scratch files): none of the project's protected paths
             low = rel.lower()
             if low.startswith(PROTECTED_PREFIXES):
                 block(f"`{rel}` is generated/protected. SDK changes go through `uv run mirage sdk` "

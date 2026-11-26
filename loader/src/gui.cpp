@@ -22,12 +22,13 @@ namespace
     {
         return {a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, a.w + (b.w - a.w) * t};
     }
-    ImU32 U32(ImVec4 c) { return ImGui::ColorConvertFloat4ToU32(c); }
-    void Approach(float& v, float target, float dt) { v += (target - v) * std::min(1.f, dt * 14.f); }
 
-    void DrawSettings(Module& m, float w)
+    ImU32 U32(ImVec4 c) { return ImGui::ColorConvertFloat4ToU32(c); }
+    void Approach(float &v, float target, float dt) { v += (target - v) * std::min(1.f, dt * 14.f); }
+
+    void DrawSettings(Module &m, float w)
     {
-        ImDrawList* dl = ImGui::GetWindowDrawList();
+        ImDrawList *dl = ImGui::GetWindowDrawList();
         const ImVec2 start = ImGui::GetCursorScreenPos();
 
         // Content goes on channel 1, the background rect (sized after layout) on channel 0.
@@ -39,7 +40,7 @@ namespace
         ImGui::Dummy({0.f, 2.f});
 
         const float itemW = w - 20.f;
-        for (ctl::Setting* s : m.Settings())
+        for (ctl::Setting *s: m.Settings())
             if (s->Visible()) s->Show(itemW);
         ImGui::PushItemWidth(itemW);
         m.DrawPanel(itemW);
@@ -58,13 +59,13 @@ namespace
         dl->ChannelsMerge();
     }
 
-    void DrawModule(Module& m, float dt)
+    void DrawModule(Module &m, float dt)
     {
-        float& hover = m.hover;
-        const theme::MenuColors& tc = theme::Menu();
+        float &hover = m.hover;
+        const theme::MenuColors &tc = theme::Menu();
 
         ImGui::PushID(&m);
-        ImDrawList* dl = ImGui::GetWindowDrawList();
+        ImDrawList *dl = ImGui::GetWindowDrawList();
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const float w = ImGui::GetContentRegionAvail().x;
         const float h = tc.rowHeight;
@@ -74,7 +75,8 @@ namespace
         const float switchW = m.IsAction() ? 36.f : 30.f, switchH = 16.f;
         const float titleW = std::max(1.f, w - switchW - 16.f);
 
-        ImGui::InvisibleButton("##title", {titleW, h}, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
+        ImGui::InvisibleButton("##title", {titleW, h},
+                               ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
         bool hovered = ImGui::IsItemHovered();
         if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) m.expanded = !m.expanded;
         if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) m.expanded = false;
@@ -116,13 +118,15 @@ namespace
         // Left of the switch: a chevron (settings open or closed), and the module's key when it has one
         const ImU32 dim = U32(Mix(tc.textDim, tc.text, hover * 0.5f));
         const float cx = s0.x - 10.f, cy = p.y + h * 0.5f, c = 3.5f;
-        if (m.expanded) dl->AddTriangleFilled({cx - c, cy - c * 0.6f}, {cx + c, cy - c * 0.6f}, {cx, cy + c * 0.8f}, dim);
+        if (m.expanded) dl->AddTriangleFilled({cx - c, cy - c * 0.6f}, {cx + c, cy - c * 0.6f}, {cx, cy + c * 0.8f},
+                                              dim);
         else dl->AddTriangleFilled({cx - c * 0.6f, cy - c}, {cx - c * 0.6f, cy + c}, {cx + c * 0.8f, cy}, dim);
-        if (m.key) {
+        if (m.key)
+        {
             const std::string k = keys::Name(m.key);
             const ImVec2 ks = ImGui::CalcTextSize(k.c_str());
             const float kx = cx - 10.f - ks.x;
-            if (kx > nameEnd + 8.f) dl->AddText({kx, ty}, dim, k.c_str());   // Only where the name leaves room
+            if (kx > nameEnd + 8.f) dl->AddText({kx, ty}, dim, k.c_str()); // Only where the name leaves room
         }
         const ImVec2 s1{s0.x + switchW, s0.y + switchH};
         const float r = switchH * 0.5f;
@@ -132,8 +136,7 @@ namespace
             dl->AddRectFilled(s0, s1, U32(Mix(Mix(tc.rowBg, hoverTint, 0.35f), tc.accent, m.anim)), r);
             const ImVec2 ts = ImGui::CalcTextSize("Run");
             dl->AddText({s0.x + (switchW - ts.x) * 0.5f, s0.y + (switchH - ts.y) * 0.5f}, U32(tc.text), "Run");
-        }
-        else
+        } else
         {
             dl->AddRectFilled(s0, s1, U32(Mix(Mix(tc.rowBg, hoverTint, 0.45f), tc.accent, m.anim)), r);
             const float kx = s0.x + r + (switchW - 2.f * r) * m.anim;
@@ -152,36 +155,36 @@ namespace
 
     std::string Lower(std::string s)
     {
-        for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        for (char &c: s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
         return s;
     }
 
     // `query` lower case, not empty: the module's name, description, tab or one of its settings has it
-    bool Matches(const Module& m, const std::string& query)
+    bool Matches(const Module &m, const std::string &query)
     {
         if (Lower(m.Name() + "\n" + m.Description() + "\n" + m.Tab()).find(query) != std::string::npos) return true;
-        for (const ctl::Setting* s : m.Settings())
+        for (const ctl::Setting *s: m.Settings())
             if (Lower(s->Name()).find(query) != std::string::npos) return true;
         return false;
     }
 
     std::mutex g_testColumnLock;
-    std::string g_testColumn;       // gui::OpenColumnForTest
-    std::string g_category;         // The user's selection, independent of the category requested by a self-test.
-    const modules::Tab* g_shownCategory = nullptr;
+    std::string g_testColumn; // gui::OpenColumnForTest
+    std::string g_category; // The user's selection, independent of the category requested by a self-test.
+    const modules::Tab *g_shownCategory = nullptr;
 
-    bool HasVisibleModules(const modules::Tab& tab)
+    bool HasVisibleModules(const modules::Tab &tab)
     {
-        return std::any_of(tab.modules.begin(), tab.modules.end(), [](const Module* m) { return !m->Hidden(); });
+        return std::any_of(tab.modules.begin(), tab.modules.end(), [](const Module *m) { return !m->Hidden(); });
     }
 
-    void DrawSearch(float dt, const std::string& query)
+    void DrawSearch(float dt, const std::string &query)
     {
         bool any = false;
-        for (const auto& tab : modules::Tabs())
+        for (const auto &tab: modules::Tabs())
         {
             bool heading = false;
-            for (Module* m : tab->modules)
+            for (Module *m: tab->modules)
             {
                 if (m->Hidden() || !Matches(*m, query)) continue;
                 if (!heading)
@@ -198,15 +201,15 @@ namespace
 
     void DrawBrowser(float dt)
     {
-        const modules::Tab* active = nullptr;
-        const modules::Tab* first = nullptr;
-        const modules::Tab* test = nullptr;
+        const modules::Tab *active = nullptr;
+        const modules::Tab *first = nullptr;
+        const modules::Tab *test = nullptr;
         std::string testCategory;
         {
             std::lock_guard lock(g_testColumnLock);
             testCategory = g_testColumn;
         }
-        for (const auto& tab : modules::Tabs())
+        for (const auto &tab: modules::Tabs())
         {
             if (!HasVisibleModules(*tab)) continue;
             if (!first) first = tab.get();
@@ -231,12 +234,13 @@ namespace
             g_focusSearch = false;
         }
         const bool searchChanged = ImGui::InputTextWithHint("##search", "Search modules and settings (Ctrl+F)",
-            g_search, sizeof g_search, ImGuiInputTextFlags_EscapeClearsAll);
+                                                            g_search, sizeof g_search,
+                                                            ImGuiInputTextFlags_EscapeClearsAll);
 
         const float sidebar = std::clamp(ImGui::GetContentRegionAvail().x * 0.26f, 88.f, 160.f);
         if (ImGui::BeginChild("##categories", {sidebar, 0.f}, ImGuiChildFlags_Borders))
         {
-            for (const auto& tab : modules::Tabs())
+            for (const auto &tab: modules::Tabs())
             {
                 if (!HasVisibleModules(*tab)) continue;
                 ImGui::PushID(tab.get());
@@ -253,17 +257,16 @@ namespace
         ImGui::EndChild();
         ImGui::SameLine();
 
-        const modules::Tab* shown = test ? test : g_search[0] ? nullptr : active;
+        const modules::Tab *shown = test ? test : g_search[0] ? nullptr : active;
         if (searchChanged || shown != g_shownCategory) ImGui::SetNextWindowScroll({0.f, 0.f});
         g_shownCategory = shown;
         if (ImGui::BeginChild("##module-list", {0.f, 0.f}, ImGuiChildFlags_Borders))
         {
             if (shown)
             {
-                for (Module* m : shown->modules)
+                for (Module *m: shown->modules)
                     if (!m->Hidden()) DrawModule(*m, dt);
-            }
-            else
+            } else
             {
                 DrawSearch(dt, Lower(g_search));
             }
@@ -288,7 +291,7 @@ static void PollMouseButtons()
 {
     DWORD pid = 0;
     GetWindowThreadProcessId(GetForegroundWindow(), &pid);
-    for (const int vk : keybinds::PollMouseButtons(pid == GetCurrentProcessId()))
+    for (const int vk: keybinds::PollMouseButtons(pid == GetCurrentProcessId()))
         if (!keybinds::Capture(vk)) modules::OnKey(vk);
 }
 
@@ -296,7 +299,7 @@ void gui::Render()
 {
     PollMouseButtons();
     modules::Render(); // HUD modules draw even when the menu is hidden
-    config::AutoSave();    // Cheap unless a second has passed; writes only a changed config
+    config::AutoSave(); // Cheap unless a second has passed; writes only a changed config
     notify::Draw();
 
     if (!visible)
@@ -312,7 +315,7 @@ void gui::Render()
         g_focusSearch = true;
         ImGui::SetNextWindowFocus();
     }
-    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    const ImGuiViewport *viewport = ImGui::GetMainViewport();
     const ImVec2 room{std::max(1.f, viewport->WorkSize.x - 16.f), std::max(1.f, viewport->WorkSize.y - 16.f)};
     ImGui::SetNextWindowPos({viewport->WorkPos.x + 24.f, viewport->WorkPos.y + 24.f}, ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize({std::min(610.f, room.x), std::min(540.f, room.y)}, ImGuiCond_FirstUseEver);
@@ -336,7 +339,7 @@ void gui::Render()
     keybinds::EndFrame(); // clicking anywhere except a bind button cancels a pending binding
 }
 
-void gui::OpenColumnForTest(const char* tab)
+void gui::OpenColumnForTest(const char *tab)
 {
     std::lock_guard lock(g_testColumnLock);
     g_testColumn = tab ? tab : "";

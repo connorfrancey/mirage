@@ -18,33 +18,36 @@
 
 namespace Classes
 {
-	class UObject;
+    class UObject;
 }
 
 namespace mirage::natives
 {
-	// One call of a mod native: what its callback sees (MirageNativeCall in the API)
-	struct Call
-	{
-		Classes::UObject* self = nullptr;		// The object the calling script runs on
-		std::vector<MirageValue> args;
-		MirageValue result{};					// Set by the callback; converted to the return type
-	};
-	using Callback = void (*)(void* user, Call& call);
+    // One call of a mod native: what its callback sees (MirageNativeCall in the API)
+    struct Call
+    {
+        Classes::UObject* self = nullptr; // The object the calling script runs on
+        std::vector<MirageValue> args;
+        MirageValue result{}; // Set by the callback; converted to the return type
+    };
 
-	// `owner` + `name` identify it (the same pair again keeps its index; its signature can't change until a restart).
-	// Returns the native index for bytecode (> 0), 0 and `error` when it can't be registered.
-	int Register(const std::string& owner, const std::string& name, const std::string& signature, Callback callback,
-				 void* user, std::string* error = nullptr);
-	// The owner's natives stop calling it (they keep reading their arguments and return zero)
-	void Release(const std::string& owner);
+    using Callback = void (*)(void* user, Call& call);
 
-	struct Info
-	{
-		std::string owner, name, signature;
-		int index = 0;
-		bool live = false;		// Its mod's callback is there
-		std::uint64_t calls = 0;
-	};
-	std::vector<Info> List();
+    // `owner` + `name` identify it (the same pair again keeps its index; its signature can't change until a restart).
+    // Returns the native index for bytecode (> 0), 0 and `error` when it can't be registered.
+    int Register(const std::string& owner, const std::string& name, const std::string& signature, Callback callback,
+                 void* user, std::string* error = nullptr);
+
+    // The owner's natives stop calling it (they keep reading their arguments and return zero)
+    void Release(const std::string& owner);
+
+    struct Info
+    {
+        std::string owner, name, signature;
+        int index = 0;
+        bool live = false; // Its mod's callback is there
+        std::uint64_t calls = 0;
+    };
+
+    std::vector<Info> List();
 }

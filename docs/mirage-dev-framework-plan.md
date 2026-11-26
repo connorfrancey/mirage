@@ -3,7 +3,7 @@
 Status as of 2026-11-23. Written by Claude for Codex (or any agent) to continue. Owner: connorfrancey.
 
 This is a plan for tooling that lets local models, Claude Code and Codex develop Mirage semi-autonomously. It does not
-replace `docs/mirage-plan.md` (the product plan). Read `CLAUDE.md`, `AGENTS.md` and `.memory/INDEX.md` first; where this
+replace `plan/mirage-plan.md` (the product plan). Read `CLAUDE.md`, `AGENTS.md` and `.memory/INDEX.md` first; where this
 file disagrees with the current source, the source wins. Update this file when you finish a task.
 
 ## 1. Ground rules (from CLAUDE.md, enforced by tooling where possible)
@@ -107,7 +107,7 @@ retrieval is weak (an embedding model would need to be pulled into Ollama first;
 
 ### Phase 2: orchestrator (T1)
 
-- [ ] **P2-1 Task intake** from `docs/mirage-plan.md` items and GitHub issues into a queue in `.mirage-dev/queue/`.
+- [ ] **P2-1 Task intake** from `plan/mirage-plan.md` items and GitHub issues into a queue in `.mirage-dev/queue/`.
 - [ ] **P2-2 Router:** tier from the diff/paths, model by role and tier (see section 3 and `[models]`). Local attempt failing the same
   gate twice escalates to Claude with the failure notes attached.
 - [ ] **P2-3 Agent runners:** headless `claude -p` (or the Agent SDK) and `codex exec`, each in its worktree, with budgets from

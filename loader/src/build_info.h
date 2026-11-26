@@ -2,7 +2,8 @@
 
 // Identifies the build. Defined in <build dir>/generated/build_info.cpp, regenerated on every build by
 // cmake/BuildInfo.cmake, and written in the header of every log (logging::Init, format described in log.cpp).
-namespace build_info {
+namespace build_info
+{
     extern const unsigned kNumber;              // Build number: +1 on every build (CI: the workflow run number)
     extern const unsigned long long kMagic;     // Hash of kDetails: same magic = same code built the same way
     extern const char* const kMagicHex;         // kMagic as 16 hex digits

@@ -7,5 +7,6 @@
     <mapping directory="$USER_HOME$/.cache/CPM_SOURCE_CACHE/toml11/685e/tests/extlib/json" vcs="Git" />
     <mapping directory="$USER_HOME$/.cache/CPM_SOURCE_CACHE/zydis/5a70/dependencies/zycore" vcs="Git" />
     <mapping directory="$PROJECT_DIR$" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/cmake-build-x86-model/cpm-cache/assimp/0804" vcs="Git" />
   </component>
 </project>

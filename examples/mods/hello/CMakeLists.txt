@@ -24,6 +24,23 @@ set_target_properties(hello PROPERTIES
 if(MSVC)
   target_compile_options(hello PRIVATE /W4 /utf-8)
 endif()
+
+# Its MEMID identity (the Mirror's Edge Mod Identifier), embedded in hello.dll for Mirage to read before loading it.
+# Optional: without MEMID's source the mod builds as before (Mirage then reports it as a legacy mod).
+set(MEMID_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../lib/MEMID" CACHE PATH "MEMID's source tree")
+if(EXISTS "${MEMID_DIR}/CMakeLists.txt")
+  add_subdirectory(${MEMID_DIR} memid EXCLUDE_FROM_ALL)   # Only its headers are used: embed.hpp needs no library
+  memid_embed_identity(TARGET hello
+          MOD_ID 3d2c1b0a-5e4f-4a6b-8c7d-9e0f1a2b3c4d
+          ID com.mirage.examples.hello
+          NAME "Hello"
+          VERSION 1.0.0
+          PUBLISHER "Mirage"
+          RUNTIME mirage
+          INTEROP_MIN 1)
+else()
+  message(STATUS "MEMID not found at ${MEMID_DIR}: hello is built without an embedded identity")
+endif()
 # mod.toml next to the DLL, on every build (it can change without the DLL being relinked)
 add_custom_target(hello_manifest ALL
         COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/mod.toml ${CMAKE_BINARY_DIR}/mod/hello/mod.toml

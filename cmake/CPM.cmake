@@ -1,8 +1,19 @@
 # SPDX-License-Identifier: MIT
 #
 # SPDX-FileCopyrightText: Copyright (c) 2019-2023 Lars Melchior and contributors
+include_guard(GLOBAL)
 
 set(CPM_DOWNLOAD_VERSION 0.43.2)
+
+set(CPM_SOURCE_CACHE
+        "${CMAKE_BINARY_DIR}/cpm-cache"
+        CACHE PATH "CPM source cache"
+)
+
+set(CPM_USE_LOCAL_PACKAGES
+        "${MIRAGE_USE_SYSTEM_LIBRARIES}"
+)
+
 set(CPM_HASH_SUM "49a3bef91ceb65bb66d57255e12d1ffd22abc2f6408fa9fe4534c544a2f232aa")
 
 if(CPM_PATH)

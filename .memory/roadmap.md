@@ -1,6 +1,6 @@
 # Implementation status
 
-Use [mirage-plan.md](../docs/mirage-plan.md) for milestone numbers and acceptance criteria. The active worktree also has restructuring notes in `docs/refactor-plan.md`. Match status claims to current sources and relevant tests. Some timeline notes describe Mirror's Edge Menu or earlier stages.
+Use [mirage-plan.md](../docs/plan/mirage-plan.md) for milestone numbers and acceptance criteria. The active worktree also has restructuring notes in `docs/refactor-plan.md`. Match status claims to current sources and relevant tests. Some timeline notes describe Mirror's Edge Menu or earlier stages.
 
 | Status | Area |
 | --- | --- |

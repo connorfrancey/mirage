@@ -18,19 +18,21 @@
 
 namespace mirage::world_events
 {
-	void Tick();
-	void OnLevelLoaded();	// A level finished loading: the next tick takes the new world as it is (no events for it)
+    void Tick();
 
-	struct Stats
-	{
-		std::size_t actors = 0;				// In play at the last comparison
-		std::uint64_t added = 0, removed = 0, streamed = 0, restarts = 0;	// Told since the start
-		std::uint64_t compares = 0;			// Ticks the lists were compared (someone subscribed)
-		std::uint64_t changed = 0;			// ... of them with a change (sorted and diffed); the rest: one memory compare
-		double totalCompareMs = 0.0;		// All of them
-		double unchangedCompareMs = 0.0;	// The ones without a change (compares - changed of them): the steady cost
-		double lastCompareMs = 0.0;			// The last comparison's cost
-		double maxCompareMs = 0.0;
-	};
-	Stats GetStats();
+    void OnLevelLoaded(); // A level finished loading: the next tick takes the new world as it is (no events for it)
+
+    struct Stats
+    {
+        std::size_t actors = 0; // In play at the last comparison
+        std::uint64_t added = 0, removed = 0, streamed = 0, restarts = 0; // Told since the start
+        std::uint64_t compares = 0; // Ticks the lists were compared (someone subscribed)
+        std::uint64_t changed = 0; // ... of them with a change (sorted and diffed); the rest: one memory compare
+        double totalCompareMs = 0.0; // All of them
+        double unchangedCompareMs = 0.0; // The ones without a change (compares - changed of them): the steady cost
+        double lastCompareMs = 0.0; // The last comparison's cost
+        double maxCompareMs = 0.0;
+    };
+
+    Stats GetStats();
 }

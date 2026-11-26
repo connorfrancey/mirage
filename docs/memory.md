@@ -32,6 +32,8 @@ are never touched, hooked, walked or locked.
 
 Open the Mirage menu and enable **Debug → Memory Profiler**. Set the capture interval from 1 to 60 seconds. Closing the window or turning off the module discards the capture session. Hiding the Mirage menu leaves capture running.
 
+The **Mirage Heap** tab shows the menu's own heap: live and peak bytes, allocator timing, estimated live bytes by tag, freed bytes by lifetime, and the sampler's 25 biggest live call stacks (module + offset, copyable). **Mark** restricts it to what was allocated after the mark and is still live, a leak check for one operation. It is rebuilt on the task worker once per capture.
+
 | View | What to check |
 |------|---------------|
 | Overview | Compare free virtual address space and the largest free block. The aligned span excludes any unusable prefix before the next Windows allocation boundary. Reserved VA occupies addresses. Committed VA includes committed private, mapped, and image pages. Windows reports private bytes separately from the resident working set, which measures physical pages in memory. |

@@ -24,22 +24,26 @@
 
 namespace mirage::detours
 {
-	// `owner` names who it is for in messages ("hello"). Returns its id (> 0), or 0 and `error`.
-	int Add(void* target, void* detour, int priority, void** original, const std::string& owner, std::string* error = nullptr);
-	void Remove(int id);
-	void RemoveAll();
+    // `owner` names who it is for in messages ("hello"). Returns its id (> 0), or 0 and `error`.
+    int Add(void* target, void* detour, int priority, void** original, const std::string& owner,
+            std::string* error = nullptr);
 
-	// The chain on `target`, first to last: "owner (priority)" each. Empty if none.
-	std::vector<std::string> Chain(void* target);
+    void Remove(int id);
 
-	// Detours that faulted since the last call (the guard skips them already; the runtime removes them). Any thread.
-	struct Fault
-	{
-		int id = 0;
-		std::string owner;
-		void* target = nullptr;
-		std::uintptr_t address = 0;		// The faulting instruction (in the owner's code)
-		unsigned long code = 0;
-	};
-	std::vector<Fault> TakeFaults();
+    void RemoveAll();
+
+    // The chain on `target`, first to last: "owner (priority)" each. Empty if none.
+    std::vector<std::string> Chain(void* target);
+
+    // Detours that faulted since the last call (the guard skips them already; the runtime removes them). Any thread.
+    struct Fault
+    {
+        int id = 0;
+        std::string owner;
+        void* target = nullptr;
+        std::uintptr_t address = 0; // The faulting instruction (in the owner's code)
+        unsigned long code = 0;
+    };
+
+    std::vector<Fault> TakeFaults();
 }

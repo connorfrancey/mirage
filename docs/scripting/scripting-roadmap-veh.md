@@ -1,6 +1,6 @@
 # Drivable vehicles for Mirage
 
-This plan expands [Mirage milestone 50](../mirage-plan.md#50-player-drivable-vehicles-p2) into a playable car, truck,
+This plan expands [Mirage milestone 50](../plan/mirage-plan.md#50-player-drivable-vehicles-p2) into a playable car, truck,
 and helicopter mod. In a purpose-built test area, Faith walks up to a usable driver’s door, presses a rebindable
 interaction key, enters the vehicle, takes control, and gets a third-person chase camera. She can operate the
 vehicle’s lights and other systems, then get out at a clear position. Mods and level authors can place, tune,

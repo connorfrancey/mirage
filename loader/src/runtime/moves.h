@@ -20,34 +20,45 @@
 
 namespace Classes
 {
-	class UClass;
+    class UClass;
 }
 
 namespace mirage::moves
 {
-	enum class Phase { Start = 0, Tick = 1, Stop = 2 };
-	using Callback = std::function<void(Phase phase, float seconds)>;
+    enum class Phase { Start = 0, Tick = 1, Stop = 2 };
 
-	// A move of `owner` (a mod id) named `name`, behaving as `cls` (a TdMove class). Its slot (an EMovement number), or
-	// 0 and `error`.
-	int Register(const std::string& owner, const std::string& name, Classes::UClass* cls, Callback callback, std::string* error);
-	// The player put into it now (the game's SetMove). False and `error` when it can't (no player, not installed, the
-	// game refused the change).
-	bool Start(const std::string& owner, int slot, std::string* error);
-	// Taken out: the slot as it was; a player in it goes to the game's falling or walking move
-	void Remove(int slot);
-	void RemoveAll(const std::string& owner);
-	// The registered move's name in `slot` ("" if none), and its mod's id
-	std::string NameOf(int slot);
-	std::string OwnerOf(int slot);
-	// The tick callbacks' cost (the mod's code and the runtime's call into it), for the self-test
-	struct TickStats
-	{
-		unsigned calls = 0;
-		double totalUs = 0.0, maxUs = 0.0;
-	};
-	TickStats Stats();
-	void ResetStats();
-	// Every engine tick: installed in the player's pawn, enter / tick / leave callbacks
-	void Tick(float seconds);
+    using Callback = std::function<void(Phase phase, float seconds)>;
+
+    // A move of `owner` (a mod id) named `name`, behaving as `cls` (a TdMove class). Its slot (an EMovement number), or
+    // 0 and `error`.
+    int Register(const std::string& owner, const std::string& name, Classes::UClass* cls, Callback callback,
+                 std::string* error);
+
+    // The player put into it now (the game's SetMove). False and `error` when it can't (no player, not installed, the
+    // game refused the change).
+    bool Start(const std::string& owner, int slot, std::string* error);
+
+    // Taken out: the slot as it was; a player in it goes to the game's falling or walking move
+    void Remove(int slot);
+
+    void RemoveAll(const std::string& owner);
+
+    // The registered move's name in `slot` ("" if none), and its mod's id
+    std::string NameOf(int slot);
+
+    std::string OwnerOf(int slot);
+
+    // The tick callbacks' cost (the mod's code and the runtime's call into it), for the self-test
+    struct TickStats
+    {
+        unsigned calls = 0;
+        double totalUs = 0.0, maxUs = 0.0;
+    };
+
+    TickStats Stats();
+
+    void ResetStats();
+
+    // Every engine tick: installed in the player's pawn, enter / tick / leave callbacks
+    void Tick(float seconds);
 }

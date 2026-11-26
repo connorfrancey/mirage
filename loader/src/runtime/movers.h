@@ -11,29 +11,34 @@
 
 namespace Classes
 {
-	class AActor;
-	class UStaticMesh;
+    class AActor;
+    class UStaticMesh;
 }
 
 namespace mirage::movers
 {
-	struct Desc
-	{
-		Classes::UStaticMesh* mesh = nullptr;
-		float location[3]{};
-		int rotation[3]{};			// Pitch, yaw, roll
-		float scale[3]{1.f, 1.f, 1.f};
-	};
+    struct Desc
+    {
+        Classes::UStaticMesh* mesh = nullptr;
+        float location[3]{};
+        int rotation[3]{}; // Pitch, yaw, roll
+        float scale[3]{1.f, 1.f, 1.f};
+    };
 
-	// A mover of `owner` (a mod id). nullptr and `error` if it can't be made.
-	Classes::AActor* Create(const std::string& owner, const Desc& desc, std::string* error);
-	// Sent toward `location`, arriving after `seconds` (0: at once). False if `mover` isn't one.
-	bool MoveTo(Classes::AActor* mover, const float location[3], float seconds);
-	// 1 moving, 0 still, -1 not a mover
-	int Moving(Classes::AActor* mover);
-	// Taken out (destroyed)
-	void Remove(Classes::AActor* mover);
-	void RemoveAll(const std::string& owner);
-	// Every engine tick: moving movers advanced; gone ones dropped
-	void Tick();
+    // A mover of `owner` (a mod id). nullptr and `error` if it can't be made.
+    Classes::AActor * Create(const std::string& owner, const Desc& desc, std::string* error);
+
+    // Sent toward `location`, arriving after `seconds` (0: at once). False if `mover` isn't one.
+    bool MoveTo(Classes::AActor* mover, const float location[3], float seconds);
+
+    // 1 moving, 0 still, -1 not a mover
+    int Moving(Classes::AActor* mover);
+
+    // Taken out (destroyed)
+    void Remove(Classes::AActor* mover);
+
+    void RemoveAll(const std::string& owner);
+
+    // Every engine tick: moving movers advanced; gone ones dropped
+    void Tick();
 }

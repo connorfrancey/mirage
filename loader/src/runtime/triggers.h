@@ -12,32 +12,37 @@
 
 namespace Classes
 {
-	class AActor;
-	class UClass;
+    class AActor;
+    class UClass;
 }
 
 namespace mirage::triggers
 {
-	enum class Kind { Enter = 0, Leave = 1, Stay = 2 };
-	using Callback = std::function<void(Classes::AActor* trigger, Classes::AActor* other, Kind kind)>;
+    enum class Kind { Enter = 0, Leave = 1, Stay = 2 };
 
-	struct Desc
-	{
-		float x = 0, y = 0, z = 0;
-		float radius = 100.f, height = 100.f;	// The cylinder: height is half its height, as CylinderComponent has it
-		Classes::UClass* filterClass = nullptr;	// Only actors of this class (or a subclass); null: any
-		std::string tag;						// Only actors with this Tag; "": any
-		bool stay = false;						// Call Kind::Stay every tick for each actor inside
-	};
+    using Callback = std::function<void(Classes::AActor* trigger, Classes::AActor* other, Kind kind)>;
 
-	// A trigger of `owner` (a mod id). nullptr and `error` if it can't be made.
-	Classes::AActor* Create(const std::string& owner, const Desc& desc, Callback callback, std::string* error);
-	// Taken out (destroyed): its callbacks stop at once
-	void Remove(Classes::AActor* trigger);
-	// Every trigger of `owner` taken out (its unload)
-	void RemoveAll(const std::string& owner);
-	// Actors inside now (-1: not one of ours)
-	int Count(Classes::AActor* trigger);
-	// Every engine tick: enter, leave and stay callbacks; gone triggers dropped
-	void Tick();
+    struct Desc
+    {
+        float x = 0, y = 0, z = 0;
+        float radius = 100.f, height = 100.f; // The cylinder: height is half its height, as CylinderComponent has it
+        Classes::UClass* filterClass = nullptr; // Only actors of this class (or a subclass); null: any
+        std::string tag; // Only actors with this Tag; "": any
+        bool stay = false; // Call Kind::Stay every tick for each actor inside
+    };
+
+    // A trigger of `owner` (a mod id). nullptr and `error` if it can't be made.
+    Classes::AActor * Create(const std::string& owner, const Desc& desc, Callback callback, std::string* error);
+
+    // Taken out (destroyed): its callbacks stop at once
+    void Remove(Classes::AActor* trigger);
+
+    // Every trigger of `owner` taken out (its unload)
+    void RemoveAll(const std::string& owner);
+
+    // Actors inside now (-1: not one of ours)
+    int Count(Classes::AActor* trigger);
+
+    // Every engine tick: enter, leave and stay callbacks; gone triggers dropped
+    void Tick();
 }

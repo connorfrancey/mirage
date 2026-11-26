@@ -44,12 +44,13 @@ mirage_stage(3  "the real menu: module system, config, keybinds, menu GUI; no fe
 mirage_stage(4  "menu-only features that never touch the game, and the not-implemented stubs")
 mirage_stage(5  "HUD overlays drawn every frame")
 mirage_stage(6  "game integration: SDK, pattern scans, engine tick hook, StretchRect + input blocking; Game Status (read-only)")
-mirage_stage(7  "reads the player every frame: Speedometer")
+mirage_stage(7  "reads the player every frame: Speedometer. ECS world (actor sync, systems)")
 mirage_stage(8  "level actions: loading levels and streaming sublevels")
 mirage_stage(9  "writes to the player and the world: God Mode, Game Speed, Save State")
 mirage_stage(10 "takes over movement: Flight, No Clip and the trainer tools on top of them")
 mirage_stage(11 "Collision View: debug renderer, world geometry, drawing inside the scene")
 mirage_stage(12 "TAS / replay: virtual clock, input playback. Everything is on")
+mirage_stage(13 "developer tools: console, mod manager, script editor, kismet editor, animation browser, object inspector")
 list(GET MIRAGE_STAGES -1 MIRAGE_LAST_STAGE)
 
 if(MIRAGE_MINIMAL)
@@ -67,8 +68,10 @@ else()
   set(MIRAGE_BARE OFF)
 endif()
 
-# -------------------------------------------------------------------------------------------------
+# ----------------------------------------------------------------------------------------------------------------------
 # Options (not used by the staged build)
+# ----------------------------------------------------------------------------------------------------------------------
+
 if(NOT MIRAGE_MINIMAL)
   option(MIRAGE_FEATURES "Build the menu's features (OFF: only the menu GUI, no in-game functionality)" ON)
   set(MIRAGE_FEATURE_CATEGORIES player trainer tas world visual debug levels misc)
@@ -84,19 +87,34 @@ set(MIRAGE_GAME OFF)
 set(MIRAGE_ENABLED_FEATURES "")
 set(MIRAGE_DISABLED_FEATURES "")
 
-# mirage_feature(<name> <category> [GAME] [OFF] STAGE <n> FILES <files relative to src/>...)
+# ----------------------------------------------------------------------------------------------------------------------
+# mirage_feature(<name> <category> [GAME] [OFF] STAGE <n> [FILES <files relative to src/>...] [DIR <folders relative to src/>...])
 #   GAME   the feature needs the game integration
 #   OFF    the feature defaults to off (normal build)
 #   STAGE  when the staged build adds it back (see mirage_stage above): rank new features by how likely they are
 #          to break the game
+#   FILES  individual .cpp files
+#   DIR    folders: every .cpp under them (recursively) belongs to the feature, so a new file needs no edit here
+# ----------------------------------------------------------------------------------------------------------------------
+
 function(mirage_feature name category)
-  cmake_parse_arguments(PARSE_ARGV 2 F "GAME;OFF" "STAGE" "FILES")
+  cmake_parse_arguments(PARSE_ARGV 2 F "GAME;OFF" "STAGE" "FILES;DIR")
   string(TOUPPER "${name}" NAME)
   string(TOUPPER "${category}" CAT)
   if(NOT DEFINED F_STAGE OR NOT F_STAGE IN_LIST MIRAGE_STAGES OR F_STAGE LESS MIRAGE_STAGE_CORE)
     message(FATAL_ERROR "mirage_feature(${name}): needs STAGE <n>, one of the mirage_stage() numbers from "
-                        "${MIRAGE_STAGE_CORE} up (cmake/Features.cmake)")
+            "${MIRAGE_STAGE_CORE} up (cmake/Features.cmake)")
   endif()
+
+  foreach(dir IN LISTS F_DIR)
+    file(GLOB_RECURSE found RELATIVE ${PROJECT_SOURCE_DIR}/loader/src CONFIGURE_DEPENDS
+            ${PROJECT_SOURCE_DIR}/loader/src/${dir}/*.cpp)
+    if(NOT found)
+      message(FATAL_ERROR "mirage_feature(${name}): no .cpp files under loader/src/${dir}")
+    endif()
+    list(APPEND F_FILES ${found})
+  endforeach()
+  list(REMOVE_DUPLICATES F_FILES)   # A FILES entry that also lives under a DIR
 
   if(MIRAGE_MINIMAL)
     if(F_STAGE LESS_EQUAL MIRAGE_STAGE)
@@ -110,7 +128,7 @@ function(mirage_feature name category)
       set(default OFF)
     endif()
     cmake_dependent_option(MIRAGE_FEATURE_${NAME} "Build the ${name} feature (${category})" ${default}
-      "MIRAGE_FEATURES;MIRAGE_FEATURES_${CAT}" OFF)
+            "MIRAGE_FEATURES;MIRAGE_FEATURES_${CAT}" OFF)
     set(enabled ${MIRAGE_FEATURE_${NAME}})
   endif()
 
@@ -153,15 +171,14 @@ mirage_feature(crash_reporter    debug GAME STAGE 5  FILES features/debug/crash_
 mirage_feature(self_test         debug      STAGE 4  FILES features/debug/self_test.cpp)   # Shown in developer mode only
 mirage_feature(memory_profiler   debug GAME STAGE 6  FILES features/debug/memory_profiler.cpp)
 
-# Levels
-
 # Misc
 mirage_feature(mod_manager       misc GAME STAGE 9 FILES features/misc/mod_manager.cpp)
 mirage_feature(console           misc GAME STAGE 9 FILES features/misc/console.cpp features/misc/repl_pipe.cpp)
 mirage_feature(kismet_editor     misc GAME STAGE 9 FILES features/misc/kismet_editor.cpp)
 mirage_feature(script_editor     misc GAME STAGE 9 FILES features/misc/script_editor.cpp)
-mirage_feature(level_editor      misc GAME STAGE 9 FILES features/misc/level_editor.cpp)
+mirage_feature(level_editor      misc GAME STAGE 9 DIR features/misc/level_editor)
 mirage_feature(animation_browser misc GAME STAGE 9 FILES features/misc/animation_browser.cpp)
+#mirage_feature(script_editor     misc GAME STAGE 9 DIR features/misc/script_editor)
 mirage_feature(object_inspector  misc GAME STAGE 9 FILES features/misc/object_inspector.cpp features/misc/object_inspector_preview.cpp)
 
 # -------------------------------------------------------------------------------------------------

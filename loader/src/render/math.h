@@ -1,18 +1,45 @@
 #pragma once
-/** @file
+/**
+ * @file math.h
  * @ingroup mirage_dx
  * @brief Vector, matrix, and camera math for renderer geometry.
+ *
+ * Native convention:
+ *   - Row-major storage.
+ *   - Row-vector multiplication: v' = v * M.
+ *   - Direct3D / Unreal Engine 3 conventions.
+ *
+ * GLM interoperability:
+ *   - GLM uses column-vector multiplication by default.
+ *   - Conversion functions transpose the mathematical
+ *     representation while preserving transform behavior.
  */
+
 #include <cmath>
+#include <cstdint>
+#include <algorithm>
+
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_inverse.hpp>
 
 // Tiny math layer for the debug renderer. Row-vector convention (v' = v * M), the same as Direct3D and
 // Unreal Engine 3's FMatrix, so engine matrices can be used as they are.
-namespace rmath {
-    constexpr float kPi = 3.14159265358979f;
+namespace rmath
+{
+    constexpr float kPi = 3.14159265358979323846f;
+    constexpr float kEpsilon = 1e-8f;
+
+    // ============================================================
+    // Vector
+    // ============================================================
 
     /// @brief Three-dimensional vector in the coordinate space of its caller.
-    struct Vec3 {
+    struct Vec3
+    {
         float x = 0.f, y = 0.f, z = 0.f;
+
+        constexpr Vec3() = default;
+        constexpr Vec3(float x, float y, float z) : x(x), y(y), z(z) {}
     };
 
     inline Vec3 operator+(Vec3 a, Vec3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }

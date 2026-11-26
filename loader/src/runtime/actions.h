@@ -9,10 +9,12 @@
 
 namespace mirage::actions
 {
-	// Listens to the input monitor (after it is installed)
-	void Install();
-	// Every engine tick: the queued actions delivered
-	void Tick();
-	// How many were delivered since the menu started (the self-test reads it)
-	unsigned Delivered();
+    // Listens to the input monitor (after it is installed)
+    void Install();
+
+    // Every engine tick: the queued actions delivered
+    void Tick();
+
+    // How many were delivered since the menu started (the self-test reads it)
+    unsigned Delivered();
 }

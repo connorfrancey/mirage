@@ -6,5 +6,5 @@ struct lua_State;
 
 namespace mirage::mods::lua_ui
 {
-	void Push(lua_State* L, const MirageUi* ui);	// The mirage.ui table, on the stack
+    void Push(lua_State* L, const MirageUi* ui); // The mirage.ui table, on the stack
 }

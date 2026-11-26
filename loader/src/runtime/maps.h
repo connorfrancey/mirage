@@ -22,26 +22,30 @@
 
 namespace mirage::maps
 {
-	// Finds the engine functions and hooks the config lookup (after game::Init). False if they weren't found: mod maps
-	// then load by name but don't show in the level select.
-	bool Install();
-	// GMalloc, the engine's allocator (its variable's address, found by Install): nullptr before
-	void** GMallocVariable();
-	// GMalloc's Realloc (8-byte aligned): memory for arrays the engine owns and frees itself. nullptr before Install or
-	// when it fails; `bytes` 0 frees `p`.
-	void* EngineRealloc(void* p, std::size_t bytes);
-	// Game thread, every tick: registers the maps of mods that loaded (and drops those of mods that unloaded)
-	void Tick();
+    // Finds the engine functions and hooks the config lookup (after game::Init). False if they weren't found: mod maps
+    // then load by name but don't show in the level select.
+    bool Install();
 
-	struct MapInfo
-	{
-		std::string mod, package;				// Its mod, the package's name ("Rooftops")
-		std::filesystem::path file;
-		std::string title, description, gameMode;
-		std::vector<std::pair<std::string, std::string>> checkpoints;	// The map's name for it, its title
-		bool listed = false;					// Its provider is in the game's level select data
-		std::string problem;
-	};
-	// The mods' maps as last registered. Any thread.
-	std::vector<MapInfo> List();
+    // GMalloc, the engine's allocator (its variable's address, found by Install): nullptr before
+    void ** GMallocVariable();
+
+    // GMalloc's Realloc (8-byte aligned): memory for arrays the engine owns and frees itself. nullptr before Install or
+    // when it fails; `bytes` 0 frees `p`.
+    void * EngineRealloc(void* p, std::size_t bytes);
+
+    // Game thread, every tick: registers the maps of mods that loaded (and drops those of mods that unloaded)
+    void Tick();
+
+    struct MapInfo
+    {
+        std::string mod, package; // Its mod, the package's name ("Rooftops")
+        std::filesystem::path file;
+        std::string title, description, gameMode;
+        std::vector<std::pair<std::string, std::string> > checkpoints; // The map's name for it, its title
+        bool listed = false; // Its provider is in the game's level select data
+        std::string problem;
+    };
+
+    // The mods' maps as last registered. Any thread.
+    std::vector<MapInfo> List();
 }

@@ -8,8 +8,9 @@
 #include <cstdint>
 #include <string>
 
-namespace diag {
-    inline std::string Narrow(const wchar_t* w)
+namespace diag
+{
+    inline std::string Narrow(const wchar_t *w)
     {
         const int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, nullptr, 0, nullptr, nullptr);
         if (n <= 1) return {};
@@ -26,11 +27,12 @@ namespace diag {
     }
 
     // "d3d9.dll+0x1A2B0": which module an address is in. With a .pdb, module+offset finds the source line.
-    inline std::string DescribeAddress(const void* addr)
+    inline std::string DescribeAddress(const void *addr)
     {
         HMODULE m = nullptr;
-        if (!addr || !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                                         static_cast<LPCWSTR>(addr), &m))
+        if (!addr || !GetModuleHandleExW(
+                GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                static_cast<LPCWSTR>(addr), &m))
             return fmt::format("{} (not in a module)", addr);
         const std::string path = ModulePath(m);
         const std::size_t slash = path.find_last_of("\\/");
@@ -39,15 +41,27 @@ namespace diag {
     }
 
     // --- diag.cpp ---
-    void LogStartup(HMODULE self);          // Process, OS, this DLL and the other modules loaded in the game
-    void InstallCrashLogger(HMODULE self);  // Logs (and flushes) hardware exceptions raised inside this DLL
+    void LogStartup(HMODULE self); // Process, OS, this DLL and the other modules loaded in the game
+    void InstallCrashLogger(HMODULE self); // Logs (and flushes) hardware exceptions raised inside this DLL
     void RemoveCrashLogger();
+
     // While one lives on this thread, faults raised here are expected (a test that faults on purpose): not logged
-    struct ExpectedFault { ExpectedFault(); ~ExpectedFault(); ExpectedFault(const ExpectedFault&) = delete; ExpectedFault& operator=(const ExpectedFault&) = delete; };
-    long LogFatal(const EXCEPTION_POINTERS* ep, const char* where);   // For __except filters: logs, keeps searching
+    struct ExpectedFault
+    {
+        ExpectedFault();
+
+        ~ExpectedFault();
+
+        ExpectedFault(const ExpectedFault &) = delete;
+
+        ExpectedFault &operator=(const ExpectedFault &) = delete;
+    };
+
+    long LogFatal(const EXCEPTION_POINTERS *ep, const char *where); // For __except filters: logs, keeps searching
     // Asked first about every crash: the name of the mod whose code faulted ("" if none), which it records. Mirage mods.
     // `guarded` is set when the fault is inside a call the runtime guards: the guard reports it, the logger doesn't.
-    void SetCrashAttributor(std::string (*attribute)(const void* address, unsigned long code, bool* guarded));
+    void SetCrashAttributor(std::string (*attribute)(const void *address, unsigned long code, bool *guarded));
+
     // Until `untilTick` (GetTickCount64), crashes anywhere in the game are logged too, not only the menu's: TAS memory
     // snapshots change the game's memory under it. `released`: describes an address the snapshots let go of ("" if not).
     void LogGameCrashesUntil(unsigned long long untilTick, std::string (*released)(std::uintptr_t address) = nullptr);

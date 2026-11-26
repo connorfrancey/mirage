@@ -13,7 +13,8 @@
 // only be touched from the game thread: do it from a tick callback (modules::Tick is registered as one)
 // or queue work with RunOnGameThread().
 
-namespace Classes {
+namespace Classes
+{
 	class UObject;
 	class UClass;
 	class AWorldInfo;
@@ -21,7 +22,8 @@ namespace Classes {
 	class ATdPlayerPawn;
 }
 
-namespace game {
+namespace game
+{
 
 	using TickCallback = void (*)(float deltaSeconds);
 

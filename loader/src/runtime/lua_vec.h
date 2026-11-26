@@ -16,11 +16,12 @@ struct lua_State;
 
 namespace mirage::lua
 {
-	// The metatable's registry name (luaL_getmetatable)
-	inline constexpr const char* kVecMeta = "mirage.vec";
+    // The metatable's registry name (luaL_getmetatable)
+    inline constexpr const char* kVecMeta = "mirage.vec";
 
-	// Defines mirage.vec in the table at `mirageIndex` and the metatable kVecMeta. False if its chunk failed (a bug).
-	bool InstallVec(lua_State* L, int mirageIndex);
-	// A new vector on the stack (the metatable set when InstallVec ran)
-	void PushVec(lua_State* L, float x, float y, float z);
+    // Defines mirage.vec in the table at `mirageIndex` and the metatable kVecMeta. False if its chunk failed (a bug).
+    bool InstallVec(lua_State* L, int mirageIndex);
+
+    // A new vector on the stack (the metatable set when InstallVec ran)
+    void PushVec(lua_State* L, float x, float y, float z);
 }

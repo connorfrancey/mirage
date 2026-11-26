@@ -21,26 +21,29 @@
 
 namespace mirage::textures
 {
-	// `owner`'s replacements on (again: the same list is a no-op) / off. Any thread.
-	void Activate(const std::string& owner, std::vector<Replacement> replacements);
-	void Deactivate(const std::string& owner);
+    // `owner`'s replacements on (again: the same list is a no-op) / off. Any thread.
+    void Activate(const std::string& owner, std::vector<Replacement> replacements);
 
-	struct Status
-	{
-		bool busy = false;					// Indexing or building
-		int packages = 0;					// Packages holding a replaced texture (opened as copies)
-		int ready = 0;						// ... whose copy existed already when the replacements were turned on
-		int textures = 0;					// Replacements (textures and meshes, of every mod) found in some package
-		std::size_t indexedPackages = 0;	// Packages in the index
-		double indexSeconds = 0.0;			// The last index update
-		double buildSeconds = 0.0;			// Making copies, so far
-		std::vector<std::string> problems;	// Of `owner` (all, if empty): images that can't be used, textures in no package
-	};
-	Status GetStatus(const std::string& owner = {});
+    void Deactivate(const std::string& owner);
 
-	// Waits until no work is left (for the self-test). False on timeout.
-	bool WaitIdle(double seconds);
+    struct Status
+    {
+        bool busy = false; // Indexing or building
+        int packages = 0; // Packages holding a replaced texture (opened as copies)
+        int ready = 0; // ... whose copy existed already when the replacements were turned on
+        int textures = 0; // Replacements (textures and meshes, of every mod) found in some package
+        std::size_t indexedPackages = 0; // Packages in the index
+        double indexSeconds = 0.0; // The last index update
+        double buildSeconds = 0.0; // Making copies, so far
+        std::vector<std::string> problems;
+        // Of `owner` (all, if empty): images that can't be used, textures in no package
+    };
 
-	// The worker ends and the redirects go (at unload, before the hooks are shut down).
-	void Shutdown();
+    Status GetStatus(const std::string& owner = {});
+
+    // Waits until no work is left (for the self-test). False on timeout.
+    bool WaitIdle(double seconds);
+
+    // The worker ends and the redirects go (at unload, before the hooks are shut down).
+    void Shutdown();
 }

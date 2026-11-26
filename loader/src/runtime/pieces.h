@@ -1,5 +1,5 @@
 #pragma once
-// The game's traversal pieces from mods (step 7 of the next ten steps, the plan's step 21): swing poles and ziplines.
+// The game's traversal pieces from mods: swing poles and ziplines.
 //
 // The survey (the decompiled TdGame script and the natives): a swing pole is a TdSwingVolume, a zipline a
 // TdZiplineVolume, both TdMovementVolumes, which are brush volumes. Neither move needs the brush. The pawn's tick calls
@@ -25,36 +25,40 @@
 
 namespace Classes
 {
-	class AActor;
+    class AActor;
 }
 
 namespace mirage::pieces
 {
-	enum class Kind { Swing, Zipline };
+    enum class Kind { Swing, Zipline };
 
-	struct Desc
-	{
-		Kind kind = Kind::Swing;
-		float location[3]{};		// Swing: the bar's middle. Zipline: its start (the high end)
-		float end[3]{};				// Zipline: its end
-		int yaw = 0;				// Swing: the direction the player swings to (65536 = a full turn); the bar is across it
-		float length = 200.f;		// Swing: the bar's length
-		float reach = 0.f;			// How near the pawn has to come to the bar or cable (0: 150 for a swing, 120 for a zipline)
-		float landingStrip = 0.f;	// Zipline: no getting on this near the end (0: the game's 500)
-		int segments = 10;			// Zipline: spline segments (the game's default)
-		bool thickGrip = true;		// Swing: the wide grip animation (the game's default)
-		bool snapToCenter = true;	// Swing: no shimmying along the bar
-	};
+    struct Desc
+    {
+        Kind kind = Kind::Swing;
+        float location[3]{}; // Swing: the bar's middle. Zipline: its start (the high end)
+        float end[3]{}; // Zipline: its end
+        int yaw = 0; // Swing: the direction the player swings to (65536 = a full turn); the bar is across it
+        float length = 200.f; // Swing: the bar's length
+        float reach = 0.f; // How near the pawn has to come to the bar or cable (0: 150 for a swing, 120 for a zipline)
+        float landingStrip = 0.f; // Zipline: no getting on this near the end (0: the game's 500)
+        int segments = 10; // Zipline: spline segments (the game's default)
+        bool thickGrip = true; // Swing: the wide grip animation (the game's default)
+        bool snapToCenter = true; // Swing: no shimmying along the bar
+    };
 
-	// Parses "swing" / "zipline"; false for anything else (`why` says what isn't supported)
-	bool KindFromName(const std::string& name, Kind* out, std::string* why);
-	const char* KindName(Kind kind);
+    // Parses "swing" / "zipline"; false for anything else (`why` says what isn't supported)
+    bool KindFromName(const std::string& name, Kind* out, std::string* why);
 
-	// A piece of `owner` (a mod id). nullptr and `error` if it can't be made.
-	Classes::AActor* Create(const std::string& owner, const Desc& desc, std::string* error);
-	// Taken out: destroyed, and the player's pawn let go of it
-	void Remove(Classes::AActor* piece);
-	void RemoveAll(const std::string& owner);
-	// Every engine tick: the player near a piece gets it as ActiveMovementVolume; gone pieces dropped
-	void Tick();
+    const char * KindName(Kind kind);
+
+    // A piece of `owner` (a mod id). nullptr and `error` if it can't be made.
+    Classes::AActor * Create(const std::string& owner, const Desc& desc, std::string* error);
+
+    // Taken out: destroyed, and the player's pawn let go of it
+    void Remove(Classes::AActor* piece);
+
+    void RemoveAll(const std::string& owner);
+
+    // Every engine tick: the player near a piece gets it as ActiveMovementVolume; gone pieces dropped
+    void Tick();
 }

@@ -21,38 +21,40 @@
 
 namespace mirage::mods
 {
-	struct Manifest;
+    struct Manifest;
 }
 
 namespace mirage::touch
 {
-	enum class Kind { Property, Texture, KismetSet, KismetUnlink, Patch, Hook, Inject, ActionKey };
-	const char* KindName(Kind k);
+    enum class Kind { Property, Texture, KismetSet, KismetUnlink, Patch, Hook, Inject, ActionKey };
 
-	struct Item
-	{
-		Kind kind;
-		std::string what;		// The property's object.path, the texture's path, "map: op.property", the function, the key
-		std::string where;		// The file it came from (relative to the mod's folder)
-	};
+    const char * KindName(Kind k);
 
-	struct Set
-	{
-		std::string mod;
-		std::vector<Item> items;
-	};
+    struct Item
+    {
+        Kind kind;
+        std::string what; // The property's object.path, the texture's path, "map: op.property", the function, the key
+        std::string where; // The file it came from (relative to the mod's folder)
+    };
 
-	// A mod's touch set, from its folder (mod.toml read already)
-	Set Read(const mods::Manifest& manifest);
+    struct Set
+    {
+        std::string mod;
+        std::vector<Item> items;
+    };
 
-	struct Overlap
-	{
-		bool conflict = false;						// false: a note
-		Kind kind;
-		std::string what;
-		std::vector<std::string> mods;				// In load order
-		std::string text;							// "texture A.B.C: replaced by x and y (y's wins: later in the load order)"
-	};
-	// The overlaps between `sets` (in load order), conflicts first
-	std::vector<Overlap> Overlaps(const std::vector<Set>& sets);
+    // A mod's touch set, from its folder (mod.toml read already)
+    Set Read(const mods::Manifest& manifest);
+
+    struct Overlap
+    {
+        bool conflict = false; // false: a note
+        Kind kind;
+        std::string what;
+        std::vector<std::string> mods; // In load order
+        std::string text; // "texture A.B.C: replaced by x and y (y's wins: later in the load order)"
+    };
+
+    // The overlaps between `sets` (in load order), conflicts first
+    std::vector<Overlap> Overlaps(const std::vector<Set>& sets);
 }

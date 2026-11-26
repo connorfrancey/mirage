@@ -1274,7 +1274,7 @@ A new op in `sequence`: `class_name` a SequenceOp class ("SeqAct_Log", "Engine.S
 int32_t(MIRAGE_CALL* kismet_fire)(MirageMod* mod, MirageObject* event, const char* output, MirageObject* instigator);
 ```
 
-Fires `event` (a SequenceEvent op) as the engine does when it happens (SequenceEvent.CheckActivate): `output` the output to activate (a description, "Touched", or an index; NULL or "": the first), `instigator` NULL the player's pawn. The event's general conditions apply (enabled, MaxTriggerCount, ReTriggerDelay), not its class's own (a touch event's overlap with its trigger): firing it is the mod saying it happened. 1 when it activated, 0 when the event refused (disabled, fired its MaxTriggerCount, inside its ReTriggerDelay). Not recorded: firing is gameplay, not an edit. Game thread.
+Fires `event` (a SequenceEvent op) as the engine does when it happens (SequenceEvent.CheckActivate): `output` the output to activate (a description, "Touched", or an index; NULL or "": the first), `instigator` NULL the player's pawn. The event's general conditions apply (enabled, MaxTriggerCount, ReTriggerDelay), not its class's own (a touch event's overlap with its trigger): firing it is the mod saying it happened. 1 when it activated, 0 when the event refused (disabled, fired its MaxTriggerCount, inside its ReTriggerDelay). An event with no Originator (one made with kismet_create) fires with the instigator as its originator. Not recorded: firing is gameplay, not an edit. Game thread.
 
 ### `kismet_trace`
 

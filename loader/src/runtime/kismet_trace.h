@@ -10,25 +10,29 @@
 
 namespace mirage::kismet_trace
 {
-	// Every engine tick (game thread)
-	void Tick();
-	// A level finished loading / an op was made: the ops are listed again
-	void Invalidate();
+    // Every engine tick (game thread)
+    void Tick();
 
-	// `on` for the mod; the trace runs while any mod has it on. Its unread entries go when it turns it off.
-	void Enable(const std::string& modId, bool on);
-	// The mod's entries since it last read them, as JSON [{"tick", "op", "class", "times"}], up to 4096 kept (the
-	// oldest go first). Copies up to `capacity` and returns the full length; the entries are taken only when it all fit.
-	std::uint32_t Read(const std::string& modId, char* buffer, std::uint32_t capacity);
-	// The mod unloaded
-	void Forget(const std::string& modId);
+    // A level finished loading / an op was made: the ops are listed again
+    void Invalidate();
 
-	struct Stats
-	{
-		bool on = false;
-		int ops = 0;				// Ops watched
-		double lastTickUs = 0.0;	// The last tick's comparison, microseconds
-		std::uint64_t activations = 0;
-	};
-	Stats Get();
+    // `on` for the mod; the trace runs while any mod has it on. Its unread entries go when it turns it off.
+    void Enable(const std::string& modId, bool on);
+
+    // The mod's entries since it last read them, as JSON [{"tick", "op", "class", "times"}], up to 4096 kept (the
+    // oldest go first). Copies up to `capacity` and returns the full length; the entries are taken only when it all fit.
+    std::uint32_t Read(const std::string& modId, char* buffer, std::uint32_t capacity);
+
+    // The mod unloaded
+    void Forget(const std::string& modId);
+
+    struct Stats
+    {
+        bool on = false;
+        int ops = 0;                // Ops watched
+        double lastTickUs = 0.0;    // The last tick's comparison, microseconds
+        std::uint64_t activations = 0;
+    };
+
+    Stats Get();
 }

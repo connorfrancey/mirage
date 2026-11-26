@@ -6,6 +6,11 @@ set(_mirage_languages C CXX)
 if(MIRAGE_DOCS_ONLY)
   set(_mirage_languages NONE)
 endif()
+
+# ----------------------------------------------------------------------------------------------------
+# Project
+# ----------------------------------------------------------------------------------------------------
+
 project(Mirage
         DESCRIPTION "Mirror's Edge Runtime and Gameplay Extensions (MIRAGE)"
         LANGUAGES ${_mirage_languages})
@@ -19,6 +24,10 @@ endif()
 if(MIRAGE_DOCS_ONLY)
   return()
 endif()
+
+# --------------------------------------------------
+# Project configuration
+# --------------------------------------------------
 
 include(cmake/project/Platform.cmake)   # 32-bit Windows guards, static CRT
 include(cmake/project/Options.cmake)    # MIRAGE_BUILD_*, MIRAGE_MINIMAL and the other switches

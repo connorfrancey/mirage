@@ -7,14 +7,15 @@
 
 namespace mirage::nav
 {
-	struct Stats
-	{
-		int points = 0;			// NavigationPoints in the world's list
-		int reachSpecs = 0;		// ReachSpecs over all of them (their PathLists)
-	};
-	Stats Count();
+    struct Stats
+    {
+        int points = 0; // NavigationPoints in the world's list
+        int reachSpecs = 0; // ReachSpecs over all of them (their PathLists)
+    };
 
-	// The world's paths defined again, as the editor's Build Paths does. False and `error` if it can't be run (no world,
-	// the Scout didn't spawn, its Exec isn't the one this was found for).
-	bool BuildPaths(std::string* error = nullptr);
+    Stats Count();
+
+    // The world's paths defined again, as the editor's Build Paths does. False and `error` if it can't be run (no world,
+    // the Scout didn't spawn, its Exec isn't the one this was found for).
+    bool BuildPaths(std::string* error = nullptr);
 }

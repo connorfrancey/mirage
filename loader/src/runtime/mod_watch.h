@@ -9,17 +9,19 @@
 
 namespace mirage::mods::watch
 {
-	struct Changes
-	{
-		bool scanAll = false;
-		std::set<std::wstring> folders;
-	};
+    struct Changes
+    {
+        bool scanAll = false;
+        std::set<std::wstring> folders;
+    };
 
-	// Called by the loader, which serializes startup and teardown.
-	void Start(const std::vector<std::filesystem::path>& roots);
-	void Stop();
-	Changes TakeChanges();
+    // Called by the loader, which serializes startup and teardown.
+    void Start(const std::vector<std::filesystem::path>& roots);
 
-	std::uintmax_t Fingerprint(const std::filesystem::path& folder, const std::filesystem::path& actions = {},
-							   const std::filesystem::path& settings = {}, bool codeOnly = false);
+    void Stop();
+
+    Changes TakeChanges();
+
+    std::uintmax_t Fingerprint(const std::filesystem::path& folder, const std::filesystem::path& actions = {},
+                               const std::filesystem::path& settings = {}, bool codeOnly = false);
 }

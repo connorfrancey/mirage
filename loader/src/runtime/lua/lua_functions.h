@@ -8,18 +8,20 @@
 
 namespace mirage::mods
 {
-	// Each area supplies a list. Bind installs it in mirage or the named subtable and sets the mod as its upvalue.
-	struct LuaFunctions
-	{
-		LuaFunctions(const char* table, std::initializer_list<luaL_Reg> fns);
-		const char* table;
-		std::vector<luaL_Reg> fns;	// Sentinel terminated for luaL_setfuncs.
-		static std::vector<const LuaFunctions*>& All();
-	};
+    // Each area supplies a list. Bind installs it in mirage or the named subtable and sets the mod as its upvalue.
+    struct LuaFunctions
+    {
+        LuaFunctions(const char* table, std::initializer_list<luaL_Reg> fns);
 
-	namespace sdk_binding
-	{
-		int Read(lua_State* L, const char* owner, const char* property, int32_t type);
-		int Write(lua_State* L, const char* owner, const char* property, int32_t type);
-	}
+        const char* table;
+        std::vector<luaL_Reg> fns; // Sentinel terminated for luaL_setfuncs.
+        static std::vector<const LuaFunctions *>& All();
+    };
+
+    namespace sdk_binding
+    {
+        int Read(lua_State* L, const char* owner, const char* property, int32_t type);
+
+        int Write(lua_State* L, const char* owner, const char* property, int32_t type);
+    }
 }

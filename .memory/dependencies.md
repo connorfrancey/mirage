@@ -4,9 +4,9 @@
 
 | Area | Dependency and boundary |
 | --- | --- |
-| Engine | UnrealLib reads and rewrites UE3 packages, supplies bytecode and UnrealScript tooling, and supports SDK generation. MirageHook implements native detour mechanics. |
-| UI and platform | ImGui with Win32/DX9 backends and UI extensions, DirectXMath, Windows D3D9. First-party native mods have a public-API-only library allowlist. |
-| Data and runtime | toml11 for manifests and mod data, Glaze for JSON paths in the active refactor, Lua for embedded scripts, stb for asset decoding. Check call sites for current JSON types. |
+| Engine | UnrealLib reads and rewrites UE3 packages, supplies bytecode and UnrealScript tooling, and supports SDK generation. MirageHook implements native detour mechanics. MEMID (own repo, `../lib/MEMID`, added by source path `MIRAGE_MEMID_SOURCE` until it has a remote) reads native mods' embedded identities before their DLL loads (`runtime/mod_identity`). |
+| UI and platform | ImGui with Win32/DX9 backends and UI extensions (the Kismet editor's graph is VisualNodeSystem, built against our ImGui in `cmake/dependencies/ImGui.cmake`, gated by `MIRAGE_KISMET_EDITOR`; ImGuizmo is built the same way in `cmake/dependencies/LevelEditor.cmake`. imgui-hotbox was dropped on 2026-11-25: it is an application with ~12 GB of recursive submodules, not a library). MirageHook's `BytePattern::from_mask` refuses patterns that start with a wildcard, so `game::ScanRange` strips leading `?` bytes and steps back (the PostDeath pattern needs it), DirectXMath, Windows D3D9. First-party native mods have a public-API-only library allowlist. |
+| Data and runtime | toml11 for manifests and mod data, Glaze for JSON paths in the active refactor, Lua for embedded scripts, stb for asset decoding. Taskflow (header only, linked, nothing uses it yet; `core/tasks.h` stays the worker the menu uses) for task graphs. Check call sites for current JSON types. |
 | Diagnostics | spdlog/fmt, zstd for compressed log archives, optional Tracy. |
 | Archive | xxHash for standardized XXH3-64 and simdutf for UTF-8 validation. Runtime hashing is a separate concern. |
 | Development | GoogleTest/CTest and Google Benchmark. Python dependencies are in `pyproject.toml` and `uv.lock`. Managed mods use .NET 10 x86 through hostfxr. |

@@ -3,6 +3,7 @@
 #include "gui.h"
 #include "runtime/mem/heap.h"
 #include "runtime/mem/profiler.h"
+#include "runtime/mem/sampler.h"
 #include "theme.h"
 
 #include <Windows.h>
@@ -15,7 +16,9 @@
 #include <cmath>
 #include <cstdio>
 #include <new>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace
 {
@@ -182,6 +185,32 @@ namespace
 		return rows;
 	}
 
+	// Mirage's own heap: counters, tags, allocator timing and the sampler's biggest live stacks, built on the worker
+	// (the sampler's copy takes its lock and Describe allocates: never on the render thread)
+	struct HeapView
+	{
+		std::uint64_t capturedAtMs = 0;
+		std::uint32_t since = 0;
+		HeapCounters heap;
+		std::vector<TagCounters> tags;
+		Timing allocTiming, freeTiming;
+		sampler::Report report;
+		std::vector<std::vector<std::string>> frames; // Per site, described
+	};
+
+	HeapView BuildHeapView(std::uint64_t capturedAtMs, std::uint32_t since)
+	{
+		HeapView view{capturedAtMs, since, ReadHeap(), ReadTags(), ReadTiming(true), ReadTiming(false),
+			sampler::Snapshot(since, 25)};
+		view.frames.reserve(view.report.sites.size());
+		for (const auto& site : view.report.sites) {
+			if (tasks::Cancelled()) return {};
+			auto& described = view.frames.emplace_back();
+			for (const auto frame : site.frames) described.push_back(sampler::Describe(frame));
+		}
+		return view;
+	}
+
 	class MemoryProfilerWindow final : public Module
 	{
 	public:
@@ -201,6 +230,10 @@ namespace
 			indexing_ = {};
 			indexed_ = {};
 			indexRequestedAt_ = 0;
+			heapBuilding_.Cancel();
+			heapBuilding_ = {};
+			heapBuilt_ = {};
+			heapRequestedAt_ = 0;
 			Profiler().SetInterval(0);
 		}
 
@@ -246,6 +279,7 @@ namespace
 			if (ImGui::BeginTabItem("Address Space Map")) { Map(*snapshot); ImGui::EndTabItem(); }
 			if (ImGui::BeginTabItem("Memory Timeline")) { Timeline(*snapshot); ImGui::EndTabItem(); }
 			if (ImGui::BeginTabItem("Region Inspector")) { Inspector(snapshot); ImGui::EndTabItem(); }
+			if (ImGui::BeginTabItem("Mirage Heap")) { Heap(*snapshot); ImGui::EndTabItem(); }
 			if (ImGui::BeginTabItem("Diagnostics")) { Diagnostics(*snapshot); ImGui::EndTabItem(); }
 			ImGui::EndTabBar();
 		}
@@ -548,6 +582,105 @@ namespace
 				snapshot.capturedAtMs == latest->capturedAtMs ? "" : " (previous capture)");
 		}
 
+		// Rebuilt once per capture (or when the mark changes); the last good view stays up meanwhile
+		const HeapView* GetHeapView(const MemoryProfileSnapshot& snapshot)
+		{
+			std::lock_guard lock(indexLock_);
+			if (!indexEnabled_) return nullptr;
+			if (heapBuilding_.Ok()) heapBuilt_ = heapBuilding_;
+			const bool stale = heapRequestedAt_ != snapshot.capturedAtMs || heapRequestedSince_ != since_;
+			if (stale && (!heapRequestedAt_ || heapBuilding_.Ready()) && tasks::Running()) {
+				heapRequestedAt_ = snapshot.capturedAtMs;
+				heapRequestedSince_ = since_;
+				try {
+					heapBuilding_ = tasks::Run([at = snapshot.capturedAtMs, since = since_] { return BuildHeapView(at, since); },
+						{.priority = tasks::Priority::Low, .name = "Memory heap view"});
+				} catch (const std::bad_alloc&) {
+					heapBuilding_ = {};
+				}
+			}
+			const auto* view = heapBuilt_.Result();
+			return view && view->since == since_ ? view : nullptr;
+		}
+
+		void Heap(const MemoryProfileSnapshot& snapshot)
+		{
+			const auto mode = sampler::CurrentMode();
+			ImGui::Text("Sampler: %s", mode == sampler::Mode::Off ? "off" : mode == sampler::Mode::Full ? "every allocation" : "sampled");
+			if (mode == sampler::Mode::Sampled) {
+				ImGui::SameLine();
+				ImGui::TextDisabled("(one per %zu KiB allocated; estimates)", sampler::Interval() / 1024);
+			}
+			ImGui::SameLine();
+			if (ImGui::Button("Mark")) since_ = std::max<std::uint32_t>(sampler::Generation(), 1);
+			if (ImGui::IsItemHovered()) ImGui::SetTooltip("Show only what is allocated after now and stays live (a leak check)");
+			if (since_) {
+				ImGui::SameLine();
+				if (ImGui::Button("Clear mark")) since_ = 0;
+			}
+			const auto* view = GetHeapView(snapshot);
+			if (!view) {
+				ImGui::TextDisabled("Reading the heap...");
+				return;
+			}
+			const auto& h = view->heap;
+			const auto& r = view->report;
+			const auto positive = [](std::int64_t v) { return static_cast<std::uint64_t>(std::max<std::int64_t>(v, 0)); };
+			ImGui::Text("Live %.2f MiB  (peak %.2f MiB)  |  %llu allocations, %llu frees", MiB(positive(h.live)),
+				MiB(positive(h.peakLive)), Hex(h.allocations), Hex(h.frees));
+			if (view->allocTiming.samples)
+				ImGui::Text("Allocator: malloc %.0f ns avg (max %.1f us)  |  free %.0f ns avg (max %.1f us)",
+					view->allocTiming.averageNs, view->allocTiming.maxNs / 1000., view->freeTiming.averageNs,
+					view->freeTiming.maxNs / 1000.);
+			if (r.dropped) ImGui::TextColored(kWarning, "The sampler's table is full: %llu samples dropped.", Hex(r.dropped));
+			ImGui::Text("%s: %.2f MiB live in ~%llu blocks  |  live over a minute %.2f MiB", since_ ? "Since mark" : "Sampled",
+				MiB(r.liveBytes), Hex(r.liveBlocks), MiB(r.longLivedBytes));
+
+			if (ImGui::CollapsingHeader("By tag", ImGuiTreeNodeFlags_DefaultOpen)
+				&& ImGui::BeginTable("##tags", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV)) {
+				ImGui::TableSetupColumn("Tag");
+				ImGui::TableSetupColumn("Live (est.)");
+				ImGui::TableSetupColumn("Allocated so far");
+				ImGui::TableSetupColumn("Allocations");
+				ImGui::TableHeadersRow();
+				for (std::size_t i = 0; i < view->tags.size() && i < static_cast<std::size_t>(kMaxTags); ++i) {
+					const auto& tag = view->tags[i];
+					if (!tag.allocations && !r.liveByTag[i]) continue;
+					ImGui::TableNextRow();
+					ImGui::TableNextColumn(); ImGui::TextUnformatted(tag.name ? tag.name : "untagged");
+					ImGui::TableNextColumn(); ImGui::Text("%.2f MiB", MiB(r.liveByTag[i]));
+					ImGui::TableNextColumn(); ImGui::Text("%.2f MiB", MiB(tag.bytes));
+					ImGui::TableNextColumn(); ImGui::Text("%llu", Hex(tag.allocations));
+				}
+				ImGui::EndTable();
+			}
+			if (ImGui::CollapsingHeader("Freed bytes by lifetime")) {
+				constexpr const char* names[]{"< 16 ms", "< 1 s", "< 1 min", "< 10 min", "longer"};
+				for (std::size_t i = 0; i < std::size(r.lifetime); ++i) ImGui::BulletText("%s: %.2f MiB", names[i], MiB(r.lifetime[i]));
+			}
+			if (ImGui::CollapsingHeader("Biggest live stacks", ImGuiTreeNodeFlags_DefaultOpen)) {
+				if (r.sites.empty()) ImGui::TextDisabled("%s", mode == sampler::Mode::Off ? "The sampler is off." : "Nothing live.");
+				for (std::size_t i = 0; i < r.sites.size() && i < view->frames.size(); ++i) {
+					const auto& site = r.sites[i];
+					const auto& frames = view->frames[i];
+					ImGui::PushID(static_cast<int>(i));
+					const bool open = ImGui::TreeNode("##site", "%.2f MiB in ~%llu blocks | %s | oldest %.0f s | %s",
+						MiB(site.liveBytes), Hex(site.liveBlocks), TagName(site.tag), site.oldestAgeMs / 1000.,
+						frames.empty() ? "?" : frames.front().c_str());
+					if (open) {
+						for (const auto& frame : frames) ImGui::TextUnformatted(frame.c_str());
+						if (ImGui::SmallButton("Copy stack")) {
+							std::string text;
+							for (const auto& frame : frames) text += frame + '\n';
+							ImGui::SetClipboardText(text.c_str());
+						}
+						ImGui::TreePop();
+					}
+					ImGui::PopID();
+				}
+			}
+		}
+
 		tasks::Task<RegionRows> GetRegionRows(const std::shared_ptr<const MemoryProfileSnapshot>& snapshot, bool& unavailable)
 		{
 			std::lock_guard lock(indexLock_);
@@ -582,6 +715,10 @@ namespace
 		tasks::Task<RegionRows> indexing_, indexed_;
 		RegionQuery indexedQuery_;
 		std::uint64_t indexRequestedAt_ = 0;
+		std::uint32_t since_ = 0; // Sampler generation of the mark (0: everything)
+		tasks::Task<HeapView> heapBuilding_, heapBuilt_;
+		std::uint64_t heapRequestedAt_ = 0;
+		std::uint32_t heapRequestedSince_ = 0;
 	};
 
 	MEM_MODULE(MemoryProfilerWindow)
