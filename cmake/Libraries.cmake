@@ -190,7 +190,7 @@ if(MIRAGE_GAME OR MIRAGE_BUILD_SDKGEN OR MIRAGE_BUILD_TESTS)
 endif()
 
 if(MIRAGE_GAME)
-    # Lua 5.4: the language of Mirage mods (loader/src/runtime/lua_vm.cpp). Built from the sources as a static library,
+    # Lua 5.4: the language of Mirage mods (loader/src/runtime/lua/lua_vm.cpp). Built from the sources as a static library,
     # compiled as C++: a Lua error is then a C++ exception, so it unwinds the C++ frames between the error and the
     # pcall (destructors run) instead of longjmp-ing over them. Without the standalone interpreter/compiler and the
     # amalgamation/test files.
@@ -213,12 +213,12 @@ if(MIRAGE_GAME)
         add_library(lua::lua ALIAS lua_static)
     endif()
     add_executable(mirage_lua_check ${CMAKE_SOURCE_DIR}/tools/lua_check.cpp
-            ${CMAKE_SOURCE_DIR}/loader/src/runtime/semver.cpp)
+            ${CMAKE_SOURCE_DIR}/loader/src/runtime/mods/semver.cpp)
     target_include_directories(mirage_lua_check PRIVATE ${CMAKE_SOURCE_DIR}/loader/src)
     target_link_libraries(mirage_lua_check PRIVATE lua::lua)
 
     # stb: stb_image (PNG / TGA / BMP / JPEG decoding) and stb_dxt (DXT1/5 blocks) for a mod's replacement textures
-    # (loader/src/runtime/texture_files.cpp; the implementations are compiled once in loader/src/runtime/stb_impl.cpp).
+    # (loader/src/runtime/content/texture_files.cpp; the implementations are compiled once in loader/src/runtime/content/stb_impl.cpp).
     # Header only.
     CPMAddPackage(
             NAME stb

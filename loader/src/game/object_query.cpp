@@ -1,8 +1,8 @@
 #include "game/object_query.h"
 
-#include "core/cache.h"
-#include "core/cache_evict.h"
-#include "core/cache_sched.h"
+#include "core/cache/cache.h"
+#include "core/cache/cache_evict.h"
+#include "core/cache/cache_sched.h"
 #include "core/clock.h"
 #include "core/scheduler.h"
 #include "game/game.h"

@@ -1,6 +1,6 @@
 #include "features/misc/level_editor/camera.h"
 #include "features/misc/level_editor/ui/ui_internal.h"
-#include "runtime/mods.h"
+#include "runtime/mods/mods.h"
 
 #include <algorithm>
 #include <cfloat>

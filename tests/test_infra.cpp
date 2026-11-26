@@ -1,7 +1,7 @@
 // The event bus, background tasks, the resource cache and the config cache.
 #include "core/compressed_file.h"
 #include "core/events.h"
-#include "core/resource_cache.h"
+#include "core/cache/resource_cache.h"
 #include "core/tasks.h"
 #include "runtime/config_cache.h"
 

@@ -2,7 +2,7 @@
 // on demand inside the file hook, while the engine waits for the package, so its time is part of a level load.
 #include "bench.h"
 
-#include "runtime/texture_files.h"
+#include "runtime/content/texture_files.h"
 
 #include <cstdint>
 #include <vector>

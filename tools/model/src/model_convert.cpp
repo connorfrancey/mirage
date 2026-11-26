@@ -1,6 +1,6 @@
 #include "model_convert.h"
 
-#include "runtime/mesh_file.h"
+#include "runtime/content/mesh_file.h"
 
 #include <assimp/Importer.hpp>
 #include <assimp/postprocess.h>

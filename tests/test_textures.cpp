@@ -1,9 +1,9 @@
-// Texture replacement, the file side (loader/src/runtime/texture_files.cpp): encoding a mod's image into the game's formats,
+// Texture replacement, the file side (loader/src/runtime/content/texture_files.cpp): encoding a mod's image into the game's formats,
 // and rewriting a real map package with a replaced texture. The package tests use the game's files (like
 // test_unreallib.cpp) and are skipped without them.
 
 #include "detect.h"
-#include "runtime/texture_files.h"
+#include "runtime/content/texture_files.h"
 
 #include <UnrealLib/UnrealLib.hpp>
 

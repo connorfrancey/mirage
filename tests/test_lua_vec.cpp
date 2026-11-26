@@ -1,6 +1,6 @@
-// mirage.vec (runtime/lua_vec.h): the vector class Lua mods get, run in a plain Lua state
+// mirage.vec (runtime/lua/lua_vec.h): the vector class Lua mods get, run in a plain Lua state
 
-#include "runtime/lua_vec.h"
+#include "runtime/lua/lua_vec.h"
 
 #include <lauxlib.h>
 #include <lua.h>

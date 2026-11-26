@@ -1,5 +1,5 @@
 #include "tas/engine.h"
-#include "runtime/symbols.h"
+#include "runtime/engine/symbols.h"
 #include "game/game.h"
 #include "game/object_ref.h"
 
@@ -269,7 +269,7 @@ namespace tas::engine
     {
         // Frame timing and the time globals, located exactly as in mtas (MainHooks): the pattern sits inside the timing
         // function, the globals are operands of the instructions that follow it.
-        auto *p = mirage::symbols::Find<std::uint8_t>("FrameTimingAnchor"); // runtime/symbols.toml
+        auto *p = mirage::symbols::Find<std::uint8_t>("FrameTimingAnchor"); // runtime/engine/symbols.toml
         if (!p)
         {
             spdlog::error("TAS: frame timing pattern not found: TAS/replays are unavailable");

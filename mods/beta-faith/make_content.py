@@ -6,7 +6,7 @@ your machine from your copies of them (and the installed game, to find what the 
 
 <folder> (default: Desktop/beta_faith) holds the beta packages as the game lays them out:
     Animations/AS_C1P_Unarmed.upk         every first-person unarmed sequence, as content/animations/<Name>.json clips:
-                                          each stands in for the game's sequence of its name (runtime/anim.h); the
+                                          each stands in for the game's sequence of its name (runtime/anim/anim.h); the
                                           beta-only ones (cough, MeleePunchFinish1..4, ...) are new sequences
     Audio/A_Character_Female_01.upk       each wave the beta has that the game has too but differently, as
     Audio/A_Character_Oral.upk            content/sounds/<Package.Group.Name>.ogg (beta-only waves have no cue: skipped)
@@ -118,7 +118,7 @@ def animations(extractor, beta, cooked, work):
                 px, py, pz, qx, qy, qz, qw = struct.unpack_from("<7f", keys, ((first + f) * len(bones) + b) * 32)
                 # UnrealLib's PSA is the track mirrored for Blender: position (x, -y, z), rotation (x, -y, z, -w).
                 # The track keeps a non-root bone's rotation as the conjugate of its bone-space one, which a clip holds
-                # (runtime/anim_clip.cpp, Install); the root's as it is.
+                # (runtime/anim/anim_clip.cpp, Install); the root's as it is.
                 pos.append(rounded((px, -py, pz)))
                 rot.append(rounded((qx, -qy, qz, qw) if b else (-qx, qy, -qz, qw)))
             tracks[bone] = {"pos": pos[:1] if all(p == pos[0] for p in pos) else pos,

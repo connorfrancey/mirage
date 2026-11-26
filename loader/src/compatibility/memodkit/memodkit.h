@@ -14,7 +14,7 @@
 // Pure, like compat/tweaks/tweaks.h: it reads files and nothing else (no Windows headers, no game), so the unit tests
 // build real game folders. compat/compat.h is the part that runs inside the game.
 
-#include "runtime/semver.h"
+#include "runtime/mods/semver.h"
 
 #include <cstdint>
 #include <filesystem>

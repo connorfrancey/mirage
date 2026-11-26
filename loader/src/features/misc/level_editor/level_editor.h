@@ -5,7 +5,7 @@
 #pragma once
 
 #include "render/math.h"
-#include "runtime/layers.h"      // mirage::layers::EditActor, Find, Place, Read, Write, CurrentMap
+#include "runtime/world/layers.h"      // mirage::layers::EditActor, Find, Place, Read, Write, CurrentMap
 #include <sdk/SDK.hpp>
 
 #include <cstddef>

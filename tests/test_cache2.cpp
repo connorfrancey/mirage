@@ -1,10 +1,10 @@
 // The caches in loader/src/core, part 2: function (memo), negative, string interning, hardware.
-#include "core/cache.h"
+#include "core/cache/cache.h"
 #include "core/clock.h"
-#include "core/function_cache.h"
+#include "core/cache/function_cache.h"
 #include "core/hardware.h"
-#include "core/negative_cache.h"
-#include "core/string_cache.h"
+#include "core/cache/negative_cache.h"
+#include "core/cache/string_cache.h"
 
 #include <gtest/gtest.h>
 

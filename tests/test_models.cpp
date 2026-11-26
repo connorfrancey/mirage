@@ -1,9 +1,9 @@
-// Models (runtime/model_files.h): a mod's model, converted by `mirage model --convert`, built into a package holding a
+// Models (runtime/content/model_files.h): a mod's model, converted by `mirage model --convert`, built into a package holding a
 // StaticMesh; read back with UnrealLib. Game meshes are the reference where the game's packages are found.
 
 #include "detect.h"
-#include "runtime/model_files.h"
-#include "runtime/texture_files.h"
+#include "runtime/content/model_files.h"
+#include "runtime/content/texture_files.h"
 
 #include <UnrealLib/UnrealLib.hpp>
 #include <UnrealLib/Assets/SkeletalMesh.hpp>
@@ -319,7 +319,7 @@ TEST(Models, TexturedSectionsGetTheirOwnMaterial)
     fs::remove_all(dir);
 }
 
-// A game mesh replaced (runtime/texture_files.h's BuildOverlay, step 31): the Prologue's garbage bag in its art map
+// A game mesh replaced (runtime/content/texture_files.h's BuildOverlay, step 31): the Prologue's garbage bag in its art map
 // becomes the cube, keeping the original's material and RB_BodySetup, with its own collision tree and the simple
 // collision switched off
 TEST(Models, ReplacesAMeshInAMapPackage)

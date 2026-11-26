@@ -86,9 +86,9 @@ spatial sound, a physics constraint, or another engine capability.
    cleanup there. Use ABI-safe types and size-tagged extensible structs when needed. Preserve previous offsets and
    account for older runtime tables with `MIRAGE_API_HAS`.
 5. **Implement through the engine.** Add the typed operation to the appropriate runtime subsystem and wire its
-   C ABI entry in [the API table](../../loader/src/runtime/mods.cpp). Resolve handles and validate class, slot,
+   C ABI entry in [the API table](../../loader/src/runtime/mods/mods.cpp). Resolve handles and validate class, slot,
    parameter and finite values before the write. Touch UObjects on the game thread. For functions with a native
-   index use [`mirage::call`](../../loader/src/runtime/call.h) so parameter storage and native dispatch match the
+   index use [`mirage::call`](../../loader/src/runtime/engine/call.h) so parameter storage and native dispatch match the
    engine. Reuse the existing lookup, transaction and cleanup services.
 6. **Implement ownership and rollback.** Record the previous state before changing it and release the owned
    resource on explicit release, disable, reload, unload, crash, or relevant level teardown. Test partial failure,

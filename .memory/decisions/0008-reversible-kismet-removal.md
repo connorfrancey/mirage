@@ -11,4 +11,4 @@ Rejected alternatives:
 - Unlinking the object and leaving it in its sequence: no GC exposure, but an event still fires on its own, and the graph keeps showing it.
 - Not rooting at all: undo would fail at random once a periodic purge freed the object.
 
-[Kismet edit primitives](../../loader/src/runtime/kismet.h) · [Layers](../../loader/src/runtime/kismet_layers.h) · [Editor](../../loader/src/features/misc/kismet_editor.h)
+[Kismet edit primitives](../../loader/src/runtime/kismet/kismet.h) · [Layers](../../loader/src/runtime/kismet/kismet_layers.h) · [Editor](../../loader/src/features/misc/kismet_editor.h)

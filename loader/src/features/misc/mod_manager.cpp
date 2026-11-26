@@ -9,9 +9,9 @@
 #include "gui.h"
 #include "log.h"
 #include "runtime/changes.h"
-#include "runtime/inject.h"
-#include "runtime/mods.h"
-#include "runtime/mod_profile.h"
+#include "runtime/engine/inject.h"
+#include "runtime/mods/mods.h"
+#include "runtime/mods/mod_profile.h"
 #include "theme.h"
 
 #include <Windows.h>
@@ -254,7 +254,7 @@ namespace
 			}
 		}
 
-		// The time its code takes (runtime/mod_profile.h), slowest callback first
+		// The time its code takes (runtime/mods/mod_profile.h), slowest callback first
 		void DrawProfile(const mirage::mods::Info& m)
 		{
 			namespace pr = mirage::mods::profile;

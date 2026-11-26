@@ -25,8 +25,8 @@ add_executable(mirage_tests
         test_mod_profile.cpp
         test_mod_watch.cpp
         test_text_editor.cpp
-        ${CMAKE_SOURCE_DIR}/loader/src/runtime/mod_profile.cpp
-        ${CMAKE_SOURCE_DIR}/loader/src/runtime/mod_watch.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/runtime/mods/mod_profile.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/runtime/mods/mod_watch.cpp
         test_detours.cpp
         test_crashhandler.cpp
         test_symbols.cpp
@@ -44,38 +44,38 @@ add_executable(mirage_tests
         test_infra.cpp
         ${CMAKE_SOURCE_DIR}/loader/src/core/events.cpp
         ${CMAKE_SOURCE_DIR}/loader/src/core/tasks.cpp
-        ${CMAKE_SOURCE_DIR}/loader/src/core/resource_cache.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/core/cache/resource_cache.cpp
         ${CMAKE_SOURCE_DIR}/loader/src/runtime/config_cache.cpp
-        ${CMAKE_SOURCE_DIR}/loader/src/runtime/detours.cpp
-        ${CMAKE_SOURCE_DIR}/loader/src/runtime/detour_guard.cpp
-        ${CMAKE_SOURCE_DIR}/loader/src/runtime/symbols.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/runtime/engine/detours.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/runtime/engine/detour_guard.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/runtime/engine/symbols.cpp
         ${CMAKE_SOURCE_DIR}/loader/src/core/hooking.cpp
         ${CMAKE_SOURCE_DIR}/loader/src/crashhandler/analysis_text.cpp
         ${CMAKE_SOURCE_DIR}/loader/src/crashhandler/memory_text.cpp
         ${CMAKE_SOURCE_DIR}/loader/src/crashhandler/analyzer/builtin.cpp
-        ${CMAKE_SOURCE_DIR}/loader/src/runtime/resolve.cpp
-        ${CMAKE_SOURCE_DIR}/loader/src/runtime/semver.cpp
-        ${CMAKE_SOURCE_DIR}/loader/src/runtime/manifest.cpp
-        ${CMAKE_SOURCE_DIR}/loader/src/runtime/touch.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/runtime/engine/resolve.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/runtime/mods/semver.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/runtime/mods/manifest.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/runtime/world/touch.cpp
         ${CMAKE_SOURCE_DIR}/loader/src/render/mesh.cpp
         ${CMAKE_SOURCE_DIR}/mods/mirage-collision/render/static_scene.cpp   # A native first-party mod's pure part
         # The settings framework and what it needs (test_settings.cpp): no game, no window
         ${CMAKE_SOURCE_DIR}/loader/src/core/setting.cpp
         ${CMAKE_SOURCE_DIR}/loader/src/core/module.cpp
         ${CMAKE_SOURCE_DIR}/loader/src/core/notify.cpp
-        ${CMAKE_SOURCE_DIR}/loader/src/core/keybinds.cpp
-        ${CMAKE_SOURCE_DIR}/loader/src/core/bindings.cpp
-        ${CMAKE_SOURCE_DIR}/loader/src/core/keys.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/core/input/keybinds.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/core/input/bindings.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/core/input/keys.cpp
         ${CMAKE_SOURCE_DIR}/loader/src/core/scheduler.cpp
         ${CMAKE_SOURCE_DIR}/loader/src/core/clock.cpp
-        ${CMAKE_SOURCE_DIR}/loader/src/core/cache.cpp
-        ${CMAKE_SOURCE_DIR}/loader/src/core/cache_evict.cpp
-        ${CMAKE_SOURCE_DIR}/loader/src/core/cache_sched.cpp
-        ${CMAKE_SOURCE_DIR}/loader/src/core/memory_cache.cpp
-        ${CMAKE_SOURCE_DIR}/loader/src/core/signature_cache.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/core/cache/cache.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/core/cache/cache_evict.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/core/cache/cache_sched.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/core/cache/memory_cache.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/core/cache/signature_cache.cpp
         ${CMAKE_SOURCE_DIR}/loader/src/core/compressed_file.cpp     # logs/.old and crashlogs/.old (test_infra.cpp)
-        ${CMAKE_SOURCE_DIR}/loader/src/core/address_cache.cpp
-        ${CMAKE_SOURCE_DIR}/loader/src/core/string_cache.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/core/cache/address_cache.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/core/cache/string_cache.cpp
         ${CMAKE_SOURCE_DIR}/loader/src/core/hardware.cpp
         ${CMAKE_SOURCE_DIR}/loader/src/core/shell.cpp)
 target_include_directories(mirage_tests PRIVATE ${CMAKE_SOURCE_DIR}/loader/src ${CMAKE_SOURCE_DIR}/loader/include ${CMAKE_SOURCE_DIR}/mods
@@ -94,7 +94,7 @@ target_link_libraries(mirage_tests PRIVATE glaze::glaze imreflect taskflow)
 # mirage.vec runs in a plain Lua state (Lua is built with the game layer)
 if(TARGET lua::lua)
   target_sources(mirage_tests PRIVATE test_lua_vec.cpp test_repl_lua.cpp
-          ${CMAKE_SOURCE_DIR}/loader/src/runtime/lua_vec.cpp ${CMAKE_SOURCE_DIR}/loader/src/runtime/lua_vm.cpp)
+          ${CMAKE_SOURCE_DIR}/loader/src/runtime/lua/lua_vec.cpp ${CMAKE_SOURCE_DIR}/loader/src/runtime/lua/lua_vm.cpp)
   target_link_libraries(mirage_tests PRIVATE lua::lua)
 endif()
 
@@ -146,9 +146,9 @@ if(MIRAGE_UNREALLIB)
           test_unreallib.cpp
           test_textures.cpp
           test_models.cpp
-          ${CMAKE_SOURCE_DIR}/loader/src/runtime/model_files.cpp
-          ${CMAKE_SOURCE_DIR}/loader/src/runtime/texture_files.cpp
-          ${CMAKE_SOURCE_DIR}/loader/src/runtime/stb_impl.cpp
+          ${CMAKE_SOURCE_DIR}/loader/src/runtime/content/model_files.cpp
+          ${CMAKE_SOURCE_DIR}/loader/src/runtime/content/texture_files.cpp
+          ${CMAKE_SOURCE_DIR}/loader/src/runtime/content/stb_impl.cpp
           ${CMAKE_SOURCE_DIR}/launcher/src/detect.cpp)
   target_include_directories(unreallib_tests PRIVATE ${CMAKE_SOURCE_DIR}/launcher/src ${CMAKE_SOURCE_DIR}/loader/src)
   target_compile_definitions(unreallib_tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)

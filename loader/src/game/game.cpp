@@ -3,16 +3,16 @@
 #include "game/object_cache.h"
 #include "game/object_ref.h"
 #include "game/uobject.h"
-#include "core/address_cache.h"
-#include "core/cache.h"
-#include "core/signature_cache.h"
+#include "core/cache/address_cache.h"
+#include "core/cache/cache.h"
+#include "core/cache/signature_cache.h"
 #include "paths.h"
 #include "unload.h"
 
 #include <Windows.h>
 
 #include "core/hooking.h"
-#include "runtime/symbols.h"
+#include "runtime/engine/symbols.h"
 
 #include <MirageHook/scanner/PatternScanner.hpp>
 #include <MirageHook/utilities/BytePattern.hpp>
@@ -133,7 +133,7 @@ namespace {
         return nullptr;
     }
 
-    // Remembered for this exe across starts (cache/signatures.json, bound in game::Init): see core/signature_cache.h.
+    // Remembered for this exe across starts (cache/signatures.json, bound in game::Init): see core/cache/signature_cache.h.
     void* FindPatternRange(std::size_t from, std::size_t to, const char* pattern, const char* mask)
     {
         return sig::Game().Find(pattern, mask, from, to, &ScanRange);
@@ -588,7 +588,7 @@ bool game::Init()
     void* ptr = nullptr;
     BindSignatureCache();
 
-    // Where the engine is: every pattern of runtime/symbols.toml, looked for once (the patterns identify the game's own
+    // Where the engine is: every pattern of runtime/engine/symbols.toml, looked for once (the patterns identify the game's own
     // code, so they only match the game version they were made for; many come from mmultiplayer's engine.cpp)
     mirage::symbols::Resolve();
     Classes::FName::GNames = reinterpret_cast<decltype(Classes::FName::GNames)>(mirage::symbols::Find("GNames"));

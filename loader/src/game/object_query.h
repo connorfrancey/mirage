@@ -6,7 +6,7 @@
 //   for (auto* pawn : game::ActorsOf(Classes::APawn::StaticClass())) ...     // the pawns in the levels in play
 //
 // The object index: GObjects by class and by name (the FName's index), rebuilt in slices by the cache scheduler
-// (core/cache_sched.h) and swapped in whole when a pass is done; a level load starts it over. A query reads the index,
+// (core/cache/cache_sched.h) and swapped in whole when a pass is done; a level load starts it over. A query reads the index,
 // plus the slots added since it was built, and checks every object on the way out (its slot still holds it, with the
 // same class). The engine reuses freed slots, so an object made in the last moments may be missed until the next pass:
 // ask Freshness::Exact when it must be there (a synchronous pass, a fraction of a millisecond in release).
@@ -19,7 +19,7 @@
 // (ULevel::Actors, right after UObject), trusted only while the persistent level's first actor is the WorldInfo, as
 // UE3 makes it; otherwise the actors come from the object index (right, just slower).
 //
-// Game thread only. Under the eviction manager (core/cache_evict.h).
+// Game thread only. Under the eviction manager (core/cache/cache_evict.h).
 
 #include "sdk/SDK.hpp"
 

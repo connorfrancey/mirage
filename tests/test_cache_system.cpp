@@ -1,7 +1,7 @@
-// The cache system's managers: the eviction manager (core/cache_evict.h) and the cache scheduler (core/cache_sched.h).
-#include "core/cache_evict.h"
-#include "core/cache_sched.h"
-#include "core/lru_cache.h"
+// The cache system's managers: the eviction manager (core/cache/cache_evict.h) and the cache scheduler (core/cache/cache_sched.h).
+#include "core/cache/cache_evict.h"
+#include "core/cache/cache_sched.h"
+#include "core/cache/lru_cache.h"
 
 #include <gtest/gtest.h>
 

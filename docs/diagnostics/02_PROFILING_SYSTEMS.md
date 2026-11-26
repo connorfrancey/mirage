@@ -182,7 +182,7 @@ The Actor and UObject windows ([03 §12](03_IMGUI_INTERFACE.md#12-unreal-engine-
 
 **Collector:** `Physics` (game thread). **Status:** RE required for timing; Verified for counts that come from objects.
 
-Mirror's Edge uses PhysX 2.x through UE3's `RB` layer (**Verified**: `runtime/physics.h` notes PhysX actors and `RB_BodySetup`).
+Mirror's Edge uses PhysX 2.x through UE3's `RB` layer (**Verified**: `runtime/world/physics.h` notes PhysX actors and `RB_BodySetup`).
 
 Available without RE:
 
@@ -225,7 +225,7 @@ Kismet: per-op activations come from `kismet_trace` and are shown with the scrip
 | Sync object loads (name, duration) | `StaticLoadObject` detour | Verified symbol |
 | Streamed sublevel states (unloaded, loading, loaded, visible) | `WorldInfo.StreamingLevels` via SDK | Verified type, poll new |
 | Async package loading time per frame | `ProcessAsyncLoading` | Reference |
-| File opens (path, count) | `file_redirect` already hooks kernelbase `CreateFileW` (`runtime/file_redirect.cpp`) | Verified hook point; counting new. Share the hook, don't add a second one. |
+| File opens (path, count) | `file_redirect` already hooks kernelbase `CreateFileW` (`runtime/content/file_redirect.cpp`) | Verified hook point; counting new. Share the hook, don't add a second one. |
 | File reads (bytes, time) | `ReadFile` is not hooked today | New hook on kernelbase `ReadFile`, counting only handles opened through the `CreateFileW` hook |
 | Texture streaming pool | UE3 texture streaming manager | RE required |
 

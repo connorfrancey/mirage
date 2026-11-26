@@ -1,4 +1,4 @@
-#include "runtime/lua_vm.h"
+#include "runtime/lua/lua_vm.h"
 
 #include <gtest/gtest.h>
 

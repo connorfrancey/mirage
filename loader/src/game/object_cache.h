@@ -1,8 +1,8 @@
 #pragma once
-#include "core/cache.h"
-#include "core/cache_evict.h"
-#include "core/negative_cache.h"
-#include "core/string_cache.h"
+#include "core/cache/cache.h"
+#include "core/cache/cache_evict.h"
+#include "core/cache/negative_cache.h"
+#include "core/cache/string_cache.h"
 
 #include "sdk/SDK.hpp"
 
@@ -25,7 +25,7 @@
 // Without optimizations (MIRAGE_OPTIMIZATIONS off) every Find() asks the SDK again.
 namespace game
 {
-	// Under the eviction manager (core/cache_evict.h): trimmed, it forgets what it found (found again when asked).
+	// Under the eviction manager (core/cache/cache_evict.h): trimmed, it forgets what it found (found again when asked).
 	class ObjectCache : public cache::Evictor::Member
 	{
 	public:

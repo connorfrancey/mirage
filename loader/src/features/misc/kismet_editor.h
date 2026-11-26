@@ -9,7 +9,7 @@
 // context menu opened, a selected node deleted is removed with its links, a node moved keeps its place, and the
 // property panel sets the selected object's editable properties. The edits are kept as a list across sequences; "Undo"
 // takes back the last, "Discard" all of them, and "Save" turns them into the chosen mod's Kismet layer
-// (kismet/<map>.toml, appended: runtime/kismet_layers.h) after undoing them live, so the layer is what applies them
+// (kismet/<map>.toml, appended: runtime/kismet/kismet_layers.h) after undoing them live, so the layer is what applies them
 // from then on, on every load.
 //
 // Debugging: each node shows how many times it activated and lights up while it runs; an event can be fired, and a
@@ -20,7 +20,7 @@
 #include <string>
 #include <vector>
 
-#include "runtime/kismet.h"
+#include "runtime/kismet/kismet.h"
 
 namespace kismet_editor
 {

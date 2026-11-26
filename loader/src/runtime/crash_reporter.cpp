@@ -4,7 +4,7 @@
 #include "core/compressed_file.h"
 #include "paths.h"
 #include "runtime/mem/manager.h"
-#include "runtime/mods.h"
+#include "runtime/mods/mods.h"
 
 #include "core/hooking.h"
 #include "crashhandler/collect.h"

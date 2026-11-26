@@ -1,5 +1,5 @@
 #include "runtime/classes.h"
-#include "runtime/symbols.h"
+#include "runtime/engine/symbols.h"
 
 #include "game/game.h"
 #include "sdk/SDK.hpp"
@@ -31,7 +31,7 @@ namespace mirage::classes
         void Look()
         {
             // Its prologue: SEH frame, a 0x68-byte stack frame, the security cookie, `mov eax, [ebp+10h]` (Name)
-            // Both from runtime/symbols.toml: StaticLoadObject's prologue, and GPackageFileCache from `mov ecx,
+            // Both from runtime/engine/symbols.toml: StaticLoadObject's prologue, and GPackageFileCache from `mov ecx,
             // [GPackageFileCache]` before its FindPackageFile call in GetPackageLinker
             g_load = reinterpret_cast<StaticLoadObjectFn>(symbols::Find("StaticLoadObject"));
             g_cacheVar = symbols::Find<void *>("GPackageFileCache");

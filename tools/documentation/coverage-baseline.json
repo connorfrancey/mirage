@@ -389,7 +389,7 @@
   "loader/include/mirage/sdk.hpp": [
     "function mirage::sdk::IsA(Classes::UObject*o,constchar*className)"
   ],
-  "loader/src/core/cache_evict.h": [
+  "loader/src/core/cache/cache_evict.h": [
     "function cache::Evictable::Bytes()const=0",
     "function cache::Evictable::Expire()",
     "function cache::Evictable::Hits()const",
@@ -474,7 +474,7 @@
     "variable hooking::Status::alreadyHooked",
     "variable hooking::Status::error"
   ],
-  "loader/src/core/resource_cache.h": [
+  "loader/src/core/cache/resource_cache.h": [
     "function res::Cache()",
     "function res::Resource::Text()const",
     "function res::ResourceCache::Bytes()constoverride",
@@ -643,7 +643,7 @@
     "variable rmesh::Vertex::y",
     "variable rmesh::Vertex::z"
   ],
-  "loader/src/runtime/call.h": [
+  "loader/src/runtime/engine/call.h": [
     "function mirage::call::FindFunction(Classes::UObject*object,std::string_viewname)",
     "function mirage::call::LayoutChecked(std::string*why=nullptr)",
     "function mirage::call::NativeIndex(Classes::UFunction*fn)",
@@ -669,7 +669,7 @@
     "function mirage::call::Params::SetRaw(std::string_viewname,constvoid*data,std::uint32_tsize)",
     "function mirage::call::Params::Valid()const"
   ],
-  "loader/src/runtime/lua_vm.h": [
+  "loader/src/runtime/lua/lua_vm.h": [
     "function mirage::lua::Probe()",
     "function mirage::lua::State::MemoryPeak()const",
     "function mirage::lua::State::MemoryUsed()const",
@@ -854,7 +854,7 @@
     "variable mirage::mem::Status::stepMs",
     "variable mirage::mem::Status::stepParts"
   ],
-  "loader/src/runtime/mesh_file.h": [
+  "loader/src/runtime/content/mesh_file.h": [
     "function mirage::models::HashBytes(conststd::string&bytes)",
     "function mirage::models::HashFile(conststd::string&path)",
     "function mirage::models::WriteMeshFile(conststd::string&path,constMeshData&m,std::string*error=nullptr)",
@@ -883,7 +883,7 @@
     "variable mirage::models::MeshVertex::uv",
     "variable mirage::models::kMeshFileVersion"
   ],
-  "loader/src/runtime/model_files.h": [
+  "loader/src/runtime/content/model_files.h": [
     "function mirage::models::BodyGeometry(UnrealLib::PackageModel&model,UnrealLib::Linker&linker,constUnrealLib::Assets::StaticMesh&mesh)",
     "function mirage::models::BuildPackage(UnrealLib::Linker&linker,constMeshData&mesh,conststd::string&meshName,conststd::filesystem::path&out,std::string*error=nullptr,conststd::string&defaultMaterial=kDefaultMaterial)",
     "typedef mirage::models::MaterialFor",
@@ -893,7 +893,7 @@
     "variable mirage::models::kTexturedParameter",
     "variable mirage::models::kTexturedParent"
   ],
-  "loader/src/runtime/reflect.h": [
+  "loader/src/runtime/engine/reflect.h": [
     "function mirage::reflect::ArrayCount(constValue&v)",
     "function mirage::reflect::ClassNameOf(constClasses::UObject*object)",
     "function mirage::reflect::ClearCache()",
@@ -936,7 +936,7 @@
     "variable mirage::reflect::Value::error",
     "variable mirage::reflect::Value::member"
   ],
-  "loader/src/runtime/texture_files.h": [
+  "loader/src/runtime/content/texture_files.h": [
     "enum mirage::textures::Pixels",
     "function mirage::textures::CanEncode(PixelFormatformat)",
     "function mirage::textures::EncodeChain(conststd::uint8_t*rgba,intwidth,intheight,PixelFormatformat)",

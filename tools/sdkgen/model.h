@@ -5,7 +5,7 @@
 // same code the in-game self-test proves against the engine) and the layouts only the engine knows (intrinsic classes,
 // native-only packages), saved by that self-test to engine-layouts.json. Enums come from the packages.
 
-#include "runtime/layout.h"
+#include "runtime/world/layout.h"
 
 #include <filesystem>
 #include <map>

@@ -1,6 +1,6 @@
 // Touch sets and their overlaps (runtime/touch): two mods written to a temporary folder, read without running them.
-#include "runtime/manifest.h"
-#include "runtime/touch.h"
+#include "runtime/mods/manifest.h"
+#include "runtime/world/touch.h"
 
 #include <gtest/gtest.h>
 

@@ -35,7 +35,7 @@ namespace
 	MIRAGE_MODULE({{class}})
 
 	// More: mirage::Hook("Engine.Actor.TakeDamage", ...) runs code when a script function runs; mirage::DetourSymbol
-	// detours the engine's native functions by name (runtime/symbols.toml lists them); mirage::Actors finds actors.
+	// detours the engine's native functions by name (runtime/engine/symbols.toml lists them); mirage::Actors finds actors.
 }
 
 MIRAGE_MOD()

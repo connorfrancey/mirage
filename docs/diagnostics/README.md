@@ -69,5 +69,5 @@ P1 and P2 deliver the "frame-time capture" performance system planned for milest
 - Read [.memory/INDEX.md](../../.memory/INDEX.md) and [01](01_ARCHITECTURE.md) before you change code. Check every API this spec names against the current source. The spec was written on 2026-11-26 against an uncommitted worktree.
 - Build and test only through `uv run mirage`. Never run a bare `cmake --build`. Announce a game launch before running `uv run mirage game-test`, and get permission for any change to the game installation.
 - Do one phase per branch or commit series. A phase is finished when its exit criteria in [04](04_IMPLEMENTATION_TESTING.md) pass. Record lasting trade-offs in [.memory/decisions](../../.memory/decisions/README.md).
-- When reverse engineering resolves an "RE required" item, update its marker here and record the symbol in `loader/src/runtime/symbols.toml`, with a pattern that matches exactly once.
+- When reverse engineering resolves an "RE required" item, update its marker here and record the symbol in `loader/src/runtime/engine/symbols.toml`, with a pattern that matches exactly once.
 - Update [.memory/performance.md](../../.memory/performance.md) when a collector or window lands.

@@ -1,8 +1,8 @@
 #include "runtime/actions.h"
 
-#include "runtime/mod_game.h"
-#include "runtime/mods.h"
-#include "core/keys.h"
+#include "runtime/mods/mod_game.h"
+#include "runtime/mods/mods.h"
+#include "core/input/keys.h"
 #if MIRAGE_FEATURE_INPUT
 #include "tas/input_monitor.h"
 #endif

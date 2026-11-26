@@ -1,13 +1,13 @@
 #pragma once
-// Lua mods, inside (runtime/mod_lua.h is what the rest of the loader sees): the LuaMod class and what its parts
-// share. runtime/mod_lua.cpp binds the `mirage` table and loads a mod's main.lua; each runtime/lua/lua_<area>.cpp
+// Lua mods, inside (runtime/mods/mod_lua.h is what the rest of the loader sees): the LuaMod class and what its parts
+// share. runtime/mods/mod_lua.cpp binds the `mirage` table and loads a mod's main.lua; each runtime/lua/lua_<area>.cpp
 // holds one area of the table (modules, drawing, objects, Kismet, the world, events, script patching).
 
-#include "runtime/mod_lua.h"
+#include "runtime/mods/mod_lua.h"
 #include "runtime/lua/lua_functions.h"
-#include "runtime/lua_vec.h"
-#include "runtime/lua_vm.h"
-#include "runtime/mod_lua_ui.h"
+#include "runtime/lua/lua_vec.h"
+#include "runtime/lua/lua_vm.h"
+#include "runtime/mods/mod_lua_ui.h"
 #include <lauxlib.h>
 #include <lua.h>
 #include <fmt/format.h>

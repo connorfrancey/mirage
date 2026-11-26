@@ -17,6 +17,6 @@ The active CMake worktree factors target setup into `cmake/project/`. It has a `
 ## Change routing
 
 - Menu item or control → `core/module.h`, `core/setting.h`; built-in registration uses `MEM_MODULE`. Compile-time feature wiring belongs in [Features.cmake](../cmake/Features.cmake).
-- Runtime mods and API → [mods.cpp](../loader/src/runtime/mods.cpp), [public API](../loader/include/mirage/api.h), then the area-specific `runtime/mod_*` bridge.
+- Runtime mods and API → [mods.cpp](../loader/src/runtime/mods/mods.cpp), [public API](../loader/include/mirage/api.h), then the area-specific `runtime/mod_*` bridge.
 - In-game editing → level, Script, Kismet, Animation and Object Inspector features in [features/misc](../loader/src/features/misc). Follow their calls into the corresponding runtime service for persistence and engine mutations.
 - First-party mod → [mods](../mods) and [FirstPartyMods.cmake](../cmake/FirstPartyMods.cmake). Examples are author-facing; tests use fixtures under [tests/mods](../tests/mods).

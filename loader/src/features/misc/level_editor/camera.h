@@ -2,7 +2,7 @@
 // game's own view, taken over).
 //
 // How: Camera.UpdateCamera (an event the engine calls each frame) fills the player camera's CameraCache.POV, which is
-// what PlayerController.GetPlayerViewPoint and GetFOVAngle hand the renderer. A hook after it (runtime/fhooks.h)
+// what PlayerController.GetPlayerViewPoint and GetFOVAngle hand the renderer. A hook after it (runtime/engine/fhooks.h)
 // overwrites the location and rotation with this view; the FOV stays the game's. Faith stays where she was: the menu
 // already keeps keyboard and mouse from the game while it is open.
 #pragma once

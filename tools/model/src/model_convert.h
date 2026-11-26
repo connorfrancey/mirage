@@ -1,6 +1,6 @@
 #pragma once
 // A model file converted for the game (`mirage model <file> --convert`): read with assimp, put in the game's space and
-// written as a converted model (loader/src/runtime/mesh_file.h), which the runtime builds a StaticMesh package from.
+// written as a converted model (loader/src/runtime/content/mesh_file.h), which the runtime builds a StaticMesh package from.
 #include <string>
 
 namespace model

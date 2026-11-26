@@ -1,6 +1,6 @@
-// Managed native detours (loader/src/runtime/detours.h): several detours on one function, in priority order, relinked as
+// Managed native detours (loader/src/runtime/engine/detours.h): several detours on one function, in priority order, relinked as
 // they come and go. On real code in this test executable, through MirageHook (core/hooking.h) like in the game.
-#include "runtime/detours.h"
+#include "runtime/engine/detours.h"
 
 #include "core/hooking.h"
 #include <gtest/gtest.h>
@@ -129,7 +129,7 @@ TEST(Hooking, InstallAndShutdownPutTheFunctionBack)
 	EXPECT_FALSE(hooking::Install(nullptr, &DetourA, &g_origA, "nothing"));
 }
 
-// The guard (runtime/detour_guard.h): a detour that faults in its own code is skipped, the call goes on in the function
+// The guard (runtime/engine/detour_guard.h): a detour that faults in its own code is skipped, the call goes on in the function
 // it would have called, and the fault is reported once
 namespace
 {

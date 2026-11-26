@@ -25,7 +25,7 @@ CPMAddPackage(
 )
 
 add_executable(mirage_model src/main.cpp src/model_report.cpp src/model_convert.cpp)
-target_include_directories(mirage_model PRIVATE ${CMAKE_CURRENT_LIST_DIR}/../../loader/src)   # runtime/mesh_file.h
+target_include_directories(mirage_model PRIVATE ${CMAKE_CURRENT_LIST_DIR}/../../loader/src)   # runtime/content/mesh_file.h
 target_link_libraries(mirage_model PRIVATE assimp::assimp)
 if(MSVC)
   target_compile_options(mirage_model PRIVATE /W4 /permissive- /utf-8)

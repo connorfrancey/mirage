@@ -140,6 +140,6 @@ namespace game
 	Classes::AWorldInfo*          World();
 
 	// A new object of `cls` inside `outer`, made the way the script VM's `new` makes one (UObject::StaticConstructObject,
-	// runtime/symbols.toml): defaults from the class. nullptr if the constructor wasn't found or failed. Game thread.
+	// runtime/engine/symbols.toml): defaults from the class. nullptr if the constructor wasn't found or failed. Game thread.
 	Classes::UObject* Construct(Classes::UClass* cls, Classes::UObject* outer);
 }

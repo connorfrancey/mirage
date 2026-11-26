@@ -4,7 +4,7 @@
 #include "features/misc/level_editor/camera.h"
 #include "features/misc/level_editor/ui/ui_internal.h"
 #include "gui.h"
-#include "runtime/mod_world.h"
+#include "runtime/mods/mod_world.h"
 #include "theme.h"
 
 namespace

@@ -1,4 +1,4 @@
-# C# mods (loader/src/runtime/mod_dotnet.h): the .NET runtime, x86, bundled next to the menu as mirage\dotnet\, and
+# C# mods (loader/src/runtime/mods/mod_dotnet.h): the .NET runtime, x86, bundled next to the menu as mirage\dotnet\, and
 # Mirage.dll (managed/Mirage) built with the .NET SDK. The user chose .NET (LTS) over Mono for C# mods (2026-11-11).
 #
 #   <build>\dotnet\host\fxr\<v>\hostfxr.dll, shared\Microsoft.NETCore.App\<v>\...   the runtime (downloaded once)

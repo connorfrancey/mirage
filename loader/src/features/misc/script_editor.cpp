@@ -10,7 +10,7 @@
 #include "game/game.h"
 #include "gui.h"
 #include "paths.h"
-#include "runtime/mods.h"
+#include "runtime/mods/mods.h"
 #include "theme.h"
 
 #include <IconsFontAwesome6.h>

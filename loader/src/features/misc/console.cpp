@@ -6,7 +6,7 @@
 #include "features/misc/repl_pipe.h"
 #include "game/game.h"
 #include "gui.h"
-#include "runtime/repl.h"
+#include "runtime/lua/repl.h"
 #include "theme.h"
 
 #include <imgui.h>

@@ -2,10 +2,10 @@
 # body sounds (strains, impacts, breaths), and the beta's first-person unarmed animations in place of the game's.
 # content/ is made from your copies of the beta packages by make_content.py (see README.md); it isn't in the repository.
 #
-# content/meshes: SK_UpperBody replaced in memory with the beta mesh and its own textures (runtime/models.h).
+# content/meshes: SK_UpperBody replaced in memory with the beta mesh and its own textures (runtime/content/models.h).
 # content/sounds: each beta wave that differs from the game's, over the game's (the cues are the game's).
 # content/animations: one clip a beta sequence of AS_C1P_Unarmed; a clip named like a game sequence stands in for it
-# while the mod is on (runtime/anim.h), the beta-only ones are new sequences (Animation Browser, Lua's anim API).
+# while the mod is on (runtime/anim/anim.h), the beta-only ones are new sequences (Animation Browser, Lua's anim API).
 id = "beta-faith"
 name = "Beta Faith"
 version = "1.0.0"

@@ -11,8 +11,8 @@ add_executable(mirage_sdkgen
         emit_script.cpp
         compare.cpp
         # The layout code the self-test proves against the engine: the generator uses the same, not a copy
-        ${CMAKE_SOURCE_DIR}/loader/src/runtime/computed_layout.cpp
-        ${CMAKE_SOURCE_DIR}/loader/src/runtime/layout_json.cpp)
+        ${CMAKE_SOURCE_DIR}/loader/src/runtime/world/computed_layout.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/runtime/world/layout_json.cpp)
 
 target_include_directories(mirage_sdkgen PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/loader/src)
 target_link_libraries(mirage_sdkgen PRIVATE

@@ -28,7 +28,7 @@ if(MIRAGE_GAME)   # The Mirage runtime (loader/src/runtime/): UnrealLib and Lua,
     # The crash handler (loader/src/crashhandler/): the crash window, the report's analysis and its analyzers
     file(GLOB_RECURSE _crashhandler_sources CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/loader/src/crashhandler/*.cpp)
     list(APPEND SOURCE_FILES ${_crashhandler_sources})
-    # The first-party mods (mods/): embedded in the DLL, written to the mods folder at startup (runtime/firstparty.h)
+    # The first-party mods (mods/): embedded in the DLL, written to the mods folder at startup (runtime/mods/firstparty.h)
     file(GLOB_RECURSE _firstparty_files CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/mods/*)
     set(_firstparty_cpp ${CMAKE_BINARY_DIR}/generated/firstparty_mods.cpp)   # Its command: cmake/generation/EmbedModsCommand.cmake
 endif()

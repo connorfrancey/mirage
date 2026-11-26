@@ -1,9 +1,9 @@
 #include "game/player_state.h"
-#include "runtime/mod_game.h"
+#include "runtime/mods/mod_game.h"
 #include "game/game.h"
 #include "game/object_ref.h"
 #include "game/uobject.h"
-#include "runtime/engine_calls.h"
+#include "runtime/engine/engine_calls.h"
 
 #include <Windows.h>
 

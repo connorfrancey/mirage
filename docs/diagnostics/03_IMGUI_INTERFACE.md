@@ -227,7 +227,7 @@ Changes that need memory (ring size) apply at the next `Stop`/`Start`, which the
 
 ## 22. Keyboard shortcuts
 
-Bound through the existing keybind system (`core/keybinds.h`), so they can be changed and do not collide with module keys:
+Bound through the existing keybind system (`core/input/keybinds.h`), so they can be changed and do not collide with module keys:
 
 | Default | Action |
 | --- | --- |

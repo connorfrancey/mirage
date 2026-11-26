@@ -1,5 +1,5 @@
-// Which mods load and in what order (loader/src/runtime/resolve.h), on synthetic manifests
-#include "runtime/resolve.h"
+// Which mods load and in what order (loader/src/runtime/engine/resolve.h), on synthetic manifests
+#include "runtime/engine/resolve.h"
 
 #include <gtest/gtest.h>
 

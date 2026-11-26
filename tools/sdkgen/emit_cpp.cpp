@@ -28,7 +28,7 @@ namespace sdkgen
 		}
 
 		// Members the packages don't declare: the reflection classes' native fields, at the offsets the engine was
-		// found to use (runtime/live_layout.cpp, runtime/call.cpp, game/uobject.h; checked against the engine by the
+		// found to use (runtime/world/live_layout.cpp, runtime/engine/call.cpp, game/uobject.h; checked against the engine by the
 		// self-tests "Mirage layouts" and "Mirage calls")
 		struct Known
 		{

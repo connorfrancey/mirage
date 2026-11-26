@@ -1,5 +1,5 @@
 #pragma once
-#include "core/cache.h"
+#include "core/cache/cache.h"
 
 #include "sdk/SDK.hpp"
 
@@ -83,7 +83,7 @@ namespace game
 	int NameIndex(const char* name);
 	Classes::FName Name(const char* name);
 	// `name` as an FName, added to the engine's name table when it isn't there yet (FName::FName with FNAME_Add,
-	// runtime/symbols.toml): for names the game never had, like a mod's animation. None if the constructor wasn't found.
+	// runtime/engine/symbols.toml): for names the game never had, like a mod's animation. None if the constructor wasn't found.
 	// Game thread.
 	Classes::FName AddName(const char* name);
 }

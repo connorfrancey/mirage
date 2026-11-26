@@ -1,7 +1,7 @@
 #include "core/module.h"
 #include "core/clock.h"
 #include "core/profile.h"
-#include "core/keys.h"
+#include "core/input/keys.h"
 #include "core/notify.h"
 #include "core/scheduler.h"
 

@@ -36,7 +36,7 @@ GLOBALS = {"pawn": "TdPlayerPawn", "controller": "TdPlayerController", "world": 
 @cache
 def _loader_version() -> str:
     try:
-        header = (ROOT / "loader/src/runtime/mods.h").read_text(encoding="utf-8")
+        header = (ROOT / "loader/src/runtime/mods/mods.h").read_text(encoding="utf-8")
     except OSError:
         return project_version()
     match = re.search(r'\bkRuntimeVersion\s*=\s*"([^"]+)"', header)

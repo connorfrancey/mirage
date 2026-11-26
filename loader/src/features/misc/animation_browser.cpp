@@ -6,7 +6,7 @@
 #include "core/module.h"
 #include "game/game.h"
 #include "gui.h"
-#include "runtime/anim.h"
+#include "runtime/anim/anim.h"
 #include "sdk/SDK.hpp"
 #include "theme.h"
 

@@ -9,7 +9,7 @@
 #include <map>
 #include <string>
 
-#include "../runtime/semver.h"
+#include "../runtime/mods/semver.h"
 
 namespace mirage::compat
 {

@@ -1,7 +1,7 @@
-// The engine's symbol table (loader/src/runtime/symbols.h): the built-in symbols.toml reads, and every entry is one
+// The engine's symbol table (loader/src/runtime/engine/symbols.h): the built-in symbols.toml reads, and every entry is one
 // MirageHook's scanner takes (a pattern it parses, not starting with a wildcard; resolve steps the runtime knows).
 // Finding them needs the game: the in-game self-test "Mirage engine symbols" does that.
-#include "runtime/symbols.h"
+#include "runtime/engine/symbols.h"
 
 #include <MirageHook/utilities/Address.hpp>   // Before Signature.hpp, which uses it without including it
 #include <MirageHook/scanner/Signature.hpp>

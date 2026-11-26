@@ -1,10 +1,10 @@
 #include "crashhandler/symbols.h"
 
-#include "core/address_cache.h"
+#include "core/cache/address_cache.h"
 #include "paths.h"
-#include "runtime/fhooks.h"
-#include "runtime/maps.h"
-#include "runtime/mods.h"
+#include "runtime/engine/fhooks.h"
+#include "runtime/world/maps.h"
+#include "runtime/mods/mods.h"
 
 #include "sdk/SDK.hpp"
 

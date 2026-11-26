@@ -1,7 +1,7 @@
 #include "runtime/mem/manager.h"
 
-#include "core/cache_evict.h"
-#include "core/cache_sched.h"
+#include "core/cache/cache_evict.h"
+#include "core/cache/cache_sched.h"
 #include "core/events.h"
 #include "paths.h"
 #include "runtime/mem/arena.h"

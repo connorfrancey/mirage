@@ -1,6 +1,6 @@
 #include "game/object_ref.h"
-#include "core/string_cache.h"
-#include "runtime/symbols.h"
+#include "core/cache/string_cache.h"
+#include "runtime/engine/symbols.h"
 
 #include <cstring>
 #include <string>

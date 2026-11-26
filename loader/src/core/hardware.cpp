@@ -1,5 +1,5 @@
 #include "core/hardware.h"
-#include "core/cache.h"
+#include "core/cache/cache.h"
 
 #include <Windows.h>
 #include <intrin.h>

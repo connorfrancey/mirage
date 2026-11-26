@@ -1,5 +1,5 @@
-// mod.toml (loader/src/runtime/manifest.h)
-#include "runtime/manifest.h"
+// mod.toml (loader/src/runtime/mods/manifest.h)
+#include "runtime/mods/manifest.h"
 
 #include <gtest/gtest.h>
 

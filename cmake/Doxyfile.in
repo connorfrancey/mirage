@@ -26,10 +26,10 @@ WARN_AS_ERROR          = FAIL_ON_WARNINGS
 INPUT                  = docs/doxygen \
                          loader/include/mirage \
                          loader/src/core/events.h loader/src/core/tasks.h loader/src/core/hooking.h \
-                         loader/src/core/resource_cache.h loader/src/core/cache_evict.h \
+                         loader/src/core/cache/resource_cache.h loader/src/core/cache/cache_evict.h \
                          loader/src/render/debug_renderer.h loader/src/render/math.h loader/src/render/mesh.h \
-                         loader/src/runtime/model_files.h loader/src/runtime/mesh_file.h loader/src/runtime/texture_files.h \
-                         loader/src/runtime/lua_vm.h loader/src/runtime/call.h loader/src/runtime/reflect.h \
+                         loader/src/runtime/content/model_files.h loader/src/runtime/content/mesh_file.h loader/src/runtime/content/texture_files.h \
+                         loader/src/runtime/lua/lua_vm.h loader/src/runtime/engine/call.h loader/src/runtime/engine/reflect.h \
                          loader/src/runtime/mem/arena.h loader/src/runtime/mem/manager.h loader/src/runtime/mem/allocators.h \
                          @_doc_sdk@
 FILE_PATTERNS          = *.h *.hpp *.dox

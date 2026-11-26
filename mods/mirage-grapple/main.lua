@@ -4,7 +4,7 @@
 -- Press the fire key (middle mouse) while aiming at a surface in range: the hook catches, a rope is drawn in the world,
 -- and you zip straight to that point (Zip mode, the default), or, holding the key, swing on it (Swing mode) or are
 -- reeled in (Pull mode). Z and X shorten and lengthen the rope; letting go of
--- fire releases with a small boost. Everything below is the public mod API (docs/AI-GUIDE.md, runtime/mod_lua.h):
+-- fire releases with a small boost. Everything below is the public mod API (docs/AI-GUIDE.md, runtime/mods/mod_lua.h):
 --
 --   mirage.module          a switch and settings panel in the menu (settings declared in mod.toml)
 --   [actions] in mod.toml  rebindable keys, reported by mirage.on("action")

@@ -214,7 +214,7 @@ namespace ctl {
 		KeyHold(Module* owner, std::string name, int vk = 0, std::string tooltip = {});
 
 		bool Down() const;                    // Currently held? (with the modifiers it was bound with)
-		int& Binding() { return value_; }     // For the bind buttons (core/bindings.h)
+		int& Binding() { return value_; }     // For the bind buttons (core/input/bindings.h)
 		bool Resettable() const override { return false; }   // Its button clears it with a right click already
 
 	protected:

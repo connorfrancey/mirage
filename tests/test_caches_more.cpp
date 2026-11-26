@@ -1,7 +1,7 @@
 // The adaptive (ARC) and weak caches, the hash wrapper, and the buddy / small / stack allocators.
-#include "core/adaptive_cache.h"
+#include "core/cache/adaptive_cache.h"
 #include "core/hash.h"
-#include "core/weak_cache.h"
+#include "core/cache/weak_cache.h"
 #include "runtime/mem/allocators.h"
 
 #include <gtest/gtest.h>

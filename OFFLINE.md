@@ -80,22 +80,22 @@ on top) with `inline std::string Lower(std::string s)`, and replace the copies o
 function, include `util/text.h`, use `text::Lower`. If a copy differs (one lowercases only ASCII, one uses
 `std::tolower` on `char` without the `unsigned char` cast), keep the correct one and note it in the commit.
 
-**2.2 `Utf8` and `FromUtf8`.** The UTF-8 path conversions are defined in `runtime/manifest.cpp`, `mods.cpp`,
+**2.2 `Utf8` and `FromUtf8`.** The UTF-8 path conversions are defined in `runtime/mods/manifest.cpp`, `mods.cpp`,
 `mod_io.cpp`, `texture_files.cpp` and `texture_overlays.cpp`, and written inline as
 `fs::path(std::u8string(s.begin(), s.end()))` elsewhere (`grep -rn "u8string(" loader/src`). Move both into
 `util/text.h` (`text::Utf8(path)`, `text::PathFromUtf8(string)`), then replace the copies and the inline forms.
 
 **2.3 A mod by id.** 31 places loop over `mirage::mods::List()` to find one mod
-(`grep -rn "mods::List()" loader/src`). Add to `runtime/mods.h`:
+(`grep -rn "mods::List()" loader/src`). Add to `runtime/mods/mods.h`:
 `std::optional<Info> Find(const std::string& id);` (loaded or not; the caller checks `loaded`), implemented next to
 `List()`. Then a second helper for the `"<mod id>:path"` form that level layers use for classes and meshes, written
-three times (`runtime/layers.cpp` around lines 173 and 523, `runtime/mod_game.cpp` around 1153):
+three times (`runtime/world/layers.cpp` around lines 173 and 523, `runtime/mods/mod_game.cpp` around 1153):
 `std::filesystem::path ResolveModFile(const Info& self, const std::string& name, std::string* why)`: the file in
 `self`'s folder, or in the named mod's with `"id:"`, empty and `why` if that mod isn't loaded. Replace the loops one
 caller per commit. The `script_editor.cpp` `DirOf` and `ProblemOf` become one-liners over `Find`.
 
-**2.4 The worker build cache.** `runtime/layers.cpp` (`BuiltClassOf`, a `.uc` compiled on a worker) and
-`runtime/models.cpp` (`MeshOf`, a model's package built on a worker) hold the same machinery: a map by file of
+**2.4 The worker build cache.** `runtime/world/layers.cpp` (`BuiltClassOf`, a `.uc` compiled on a worker) and
+`runtime/content/models.cpp` (`MeshOf`, a model's package built on a worker) hold the same machinery: a map by file of
 {file time, `std::future`, done, error, the loaded object and its GObjects slot}, "pending" until the future is
 ready, then loaded once and kept while its slot still holds it. Only do this after 2.1-2.3, and only if you want it:
 a small template `runtime/worker_build.h` (`WorkerBuild<T>` with `Get(key, stamp, start, load, why, pending)`) would
@@ -127,9 +127,9 @@ a full game-test.
 | File | Lines | Split along |
 |---|---|---|
 | `loader/src/selftest.cpp` | 8,026 | `loader/src/selftest/`: the shared helpers (`Begin`, `End`, `Probe`, `WaitFor`, `WaitTicks`, `WaitPlayerReady`, `WaitGrounded`, `OnGameThread`, `OnRenderThread`, `GameSeconds`, `Lower`) in `selftest/common.h/.cpp`; one file per area (layers and levels, classes, Kismet, physics and pieces, AI and navigation, models, textures and content, UI and editors, TAS, modules); `FeatureList()` stays the one list, in `selftest.cpp` |
-| `loader/src/runtime/mod_lua.cpp` | 3,057 | one file per `mirage.*` area (`lua_world.cpp`, `lua_draw.cpp`, `lua_kismet.cpp`, `lua_physics.cpp`, ...); the state setup and registration in `mod_lua.cpp` |
-| `loader/src/runtime/mod_game.cpp` | 1,892 | the C ABI by `api.h` section (classes, layers, actors, physics, Kismet, movement) |
-| `loader/src/runtime/mods.cpp` | 1,765 | discovery and load order; loading and unloading; the API table |
+| `loader/src/runtime/mods/mod_lua.cpp` | 3,057 | one file per `mirage.*` area (`lua_world.cpp`, `lua_draw.cpp`, `lua_kismet.cpp`, `lua_physics.cpp`, ...); the state setup and registration in `mod_lua.cpp` |
+| `loader/src/runtime/mods/mod_game.cpp` | 1,892 | the C ABI by `api.h` section (classes, layers, actors, physics, Kismet, movement) |
+| `loader/src/runtime/mods/mods.cpp` | 1,765 | discovery and load order; loading and unloading; the API table |
 
 For each file:
 
@@ -153,23 +153,23 @@ Each is small, safe and checkable on its own.
 2. **Run the generators in the build.** Make `uv run mirage build` call both generators (in
    `tools/mirage_tools/cli.py`, before the CMake build), so their output can't go stale.
 3. **One definition of each engine flag.** The same UE3 flags are defined in several files: `RF_ClassDefaultObject`
-   (`0x200`) in `runtime/classes.cpp` and `runtime/layers.cpp`, `FUNC_Native` (`0x400`) in `runtime/fhooks.cpp` and
-   `runtime/inject.cpp`, `RF_RootSet` (`0x4000`) in `runtime/classes.cpp`, `CPF_ReturnParm` in `runtime/inject.cpp`
+   (`0x200`) in `runtime/classes.cpp` and `runtime/world/layers.cpp`, `FUNC_Native` (`0x400`) in `runtime/engine/fhooks.cpp` and
+   `runtime/engine/inject.cpp`, `RF_RootSet` (`0x4000`) in `runtime/classes.cpp`, `CPF_ReturnParm` in `runtime/engine/inject.cpp`
    (find them with `grep -rn "constexpr .*= 0x" loader/src`). Put them in one header, `game/engine_flags.h`, named as
    the engine names them, with a comment saying where each was verified; replace the local copies one file per
    commit.
-4. **No fixed addresses.** `CLAUDE.md`'s rule is "patterns, never fixed addresses", but `runtime/navigation.cpp`
+4. **No fixed addresses.** `CLAUDE.md`'s rule is "patterns, never fixed addresses", but `runtime/world/navigation.cpp`
    (the in-game path builder, step 28) uses three: `kScoutExec = 0x00ec1100`, `kGWarn = 0x020186f8`, and the vtable
-   slot `0x44c`. Give the two addresses named patterns in `runtime/symbols.toml` (as the other engine functions have,
+   slot `0x44c`. Give the two addresses named patterns in `runtime/engine/symbols.toml` (as the other engine functions have,
    resolved by `symbols::Resolve`), keep the vtable slot as a named constant with its comment, and run
    "Mirage path building" (opt-in: `--only "Mirage path building"`) to check it still builds the paths.
 5. **The `shortcut:` comments.** `grep -rn "shortcut:" loader/src` lists known limits (today:
-   `runtime/model_files.cpp`, a box body instead of a convex hull; `selftest.cpp`, a 25 s walk timeout). For each,
+   `runtime/content/model_files.cpp`, a box body instead of a convex hull; `selftest.cpp`, a 25 s walk timeout). For each,
    do the upgrade or decide it stays, and keep the comment truthful.
 6. **The one TODO.** `log.h` line 15 ("Maybe replace with uuid system"): decide and delete the TODO either way (an
    increasing 64-bit id never repeats in a session; a UUID buys nothing here).
 7. **Unit tests for file-in, file-out code.** These need no game and are cheap to cover: layer files
-   (`layers::Read` / `Write` round trip, an unknown key kept), manifest parsing (`runtime/manifest.cpp`: a bad id, a
+   (`layers::Read` / `Write` round trip, an unknown key kept), manifest parsing (`runtime/mods/manifest.cpp`: a bad id, a
    missing entry file, a dependency cycle), and the load order (`runtime/resolve`). Add them to `tests/` beside
    `test_manifest.cpp` and friends.
 8. **Make the flaky steps steady.** For each known flaky step above, run it alone ten times (PowerShell:

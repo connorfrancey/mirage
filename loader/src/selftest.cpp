@@ -6,9 +6,9 @@
 #include "core/module.h"
 #include "core/notify.h"
 #include "core/scheduler.h"
-#include "core/cache.h"
+#include "core/cache/cache.h"
 #include "core/setting.h"
-#include "core/keys.h"
+#include "core/input/keys.h"
 #include "gui.h"
 #include "hooks.h"
 #include "log.h"
@@ -20,54 +20,54 @@
 #include "game/levels.h"
 #include "game/object_cache.h"
 #include "game/player_state.h"
-#include "runtime/mod_game.h"
-#include "runtime/call.h"
-#include "runtime/engine_calls.h"
-#include "runtime/fhooks.h"
-#include "runtime/file_redirect.h"
-#include "runtime/model_files.h"
-#include "runtime/models.h"
+#include "runtime/mods/mod_game.h"
+#include "runtime/engine/call.h"
+#include "runtime/engine/engine_calls.h"
+#include "runtime/engine/fhooks.h"
+#include "runtime/content/file_redirect.h"
+#include "runtime/content/model_files.h"
+#include "runtime/content/models.h"
 #include "runtime/options_menu.h"
-#include "runtime/texture_overlays.h"
-#include "core/cache_evict.h"
-#include "core/cache_sched.h"
+#include "runtime/content/texture_overlays.h"
+#include "core/cache/cache_evict.h"
+#include "core/cache/cache_sched.h"
 #include "game/object_query.h"
-#include "runtime/class_source.h"
+#include "runtime/content/class_source.h"
 #include "runtime/classes.h"
-#include "runtime/layers.h"
-#include "runtime/maps.h"
+#include "runtime/world/layers.h"
+#include "runtime/world/maps.h"
 #include "render/postfx.h"
-#include "runtime/routes.h"
+#include "runtime/world/routes.h"
 #include <imgui.h>
-#include "runtime/inject.h"
-#include "runtime/kismet.h"
-#include "runtime/mod_internal.h"
-#include "runtime/physics.h"
-#include "runtime/kismet_trace.h"
-#include "runtime/kismet_layers.h"
-#include "runtime/mod_profile.h"
-#include "runtime/mod_world.h"
-#include "runtime/navigation.h"
-#include "runtime/detours.h"
-#include "runtime/symbols.h"
-#include "runtime/natives.h"
-#include "runtime/script_patch.h"
-#include "runtime/reflect.h"
-#include "runtime/layout.h"
-#include "runtime/lua_vm.h"
+#include "runtime/engine/inject.h"
+#include "runtime/kismet/kismet.h"
+#include "runtime/mods/mod_internal.h"
+#include "runtime/world/physics.h"
+#include "runtime/kismet/kismet_trace.h"
+#include "runtime/kismet/kismet_layers.h"
+#include "runtime/mods/mod_profile.h"
+#include "runtime/mods/mod_world.h"
+#include "runtime/world/navigation.h"
+#include "runtime/engine/detours.h"
+#include "runtime/engine/symbols.h"
+#include "runtime/engine/natives.h"
+#include "runtime/engine/script_patch.h"
+#include "runtime/engine/reflect.h"
+#include "runtime/world/layout.h"
+#include "runtime/lua/lua_vm.h"
 #include "core/events.h"
 #include "core/tasks.h"
 #include "runtime/crash_reporter.h"
 #include "crashhandler/window.h"
 #include "crashhandler/symbols.h"
-#include "runtime/mod_dotnet.h"
+#include "runtime/mods/mod_dotnet.h"
 #include "runtime/mem/arena.h"
 #include "runtime/mem/manager.h"
 #include "runtime/mem/pool.h"
 #include "runtime/memory.h"
-#include "runtime/mods.h"
-#include "runtime/resolve.h"
-#include "runtime/packages.h"
+#include "runtime/mods/mods.h"
+#include "runtime/engine/resolve.h"
+#include "runtime/content/packages.h"
 #if MIRAGE_FEATURE_MOD_MANAGER
 #include "features/misc/mod_manager.h"
 #endif
@@ -75,7 +75,7 @@
 #include "features/misc/object_inspector.h"
 #endif
 #if MIRAGE_GAME
-#include "runtime/repl.h"
+#include "runtime/lua/repl.h"
 #endif
 #if MIRAGE_FEATURE_KISMET_EDITOR
 #include "features/misc/kismet_editor.h"
@@ -89,10 +89,10 @@
 #include "features/misc/level_editor/scene.h"
 #include "features/misc/level_editor/camera.h"
 #endif
-#include "runtime/mod_identity.h"
+#include "runtime/mods/mod_identity.h"
 #if MIRAGE_FEATURE_ANIMATION_BROWSER
 #include "features/misc/animation_browser.h"
-#include "runtime/anim.h"
+#include "runtime/anim/anim.h"
 #endif
 #include <shlobj.h>
 #if MIRAGE_FEATURE_INPUT
@@ -108,11 +108,11 @@
 #include <Windows.h>
 #include "game/object_ref.h"
 #include "util/float_util.h"
-#include "runtime/world_events.h"
+#include "runtime/world/world_events.h"
 #include "runtime/changes.h"
 #include "runtime/actions.h"
-#include "runtime/moves.h"
-#include "runtime/anim.h"
+#include "runtime/anim/moves.h"
+#include "runtime/anim/anim.h"
 #include "util/glz_compat.h"
 #include <spdlog/spdlog.h>
 
@@ -2129,7 +2129,7 @@ namespace selftest
                 for (const auto &w: it->warnings) p.Problem(std::string(id) + ": " + w);
             }
 
-            // hello.dll's MEMID identity, read from the file before it loaded (runtime/mod_identity.h; the example's
+            // hello.dll's MEMID identity, read from the file before it loaded (runtime/mods/mod_identity.h; the example's
             // CMake embeds it when MEMID's source is next to Mirage's)
             if (const auto id = mirage::mods::identity::Find("hello"))
             {
@@ -2228,7 +2228,7 @@ namespace selftest
             End(s);
         }
 
-        // Mirage step 6: UnrealScript function hooks (runtime/fhooks.h). The offsets they need are found (UFunction::Func,
+        // Mirage step 6: UnrealScript function hooks (runtime/engine/fhooks.h). The offsets they need are found (UFunction::Func,
         // the frame's Locals); a script function called through ProcessEvent (CheckMaxEffectDistance, whose answer depends on
         // its parameters) runs hooks in priority order, sees and changes its parameters, can be replaced; a script function
         // called from script every tick (UpdateMomentumStats) is caught too; removing the hooks puts the function back.
@@ -2524,7 +2524,7 @@ namespace selftest
         }
 
         // Step 5 of the next ten steps (the plan's step 18), the read side and its investigation: the loaded level's Kismet as
-        // the engine holds it (runtime/kismet.h). Every link leads to an op the read found; the read is timed (the target is
+        // the engine holds it (runtime/kismet/kismet.h). Every link leads to an op the read found; the read is timed (the target is
         // under 20 ms for a level's whole graph); what cooking kept (the editor's titles) and whether a checkpoint restart keeps
         // the same sequence objects (it decides whether a runtime edit survives one) are noted.
         void TestKismetRead()
@@ -3217,7 +3217,7 @@ namespace selftest
                 return;
             }
             if (!mirage::physics::TraceAvailable()) p.Problem(
-                "UWorld::SingleLineCheck wasn't found (runtime/symbols.toml)");
+                "UWorld::SingleLineCheck wasn't found (runtime/engine/symbols.toml)");
             // From where the level started (a checkpoint restart, then back to that spot: earlier steps may have reached a
             // later checkpoint): the mod finds room for its props around the player there
             if (!RestartAndWait()) p.Problem("no new player came after the checkpoint restart");
@@ -4237,7 +4237,7 @@ namespace selftest
                     const std::string setPath = jc::value(set, "path", std::string());
                     std::string why;
                     const int fromFile = mirage::anim::ReadSetSequences(setPath, &why);
-                    // Mods' animations (runtime/anim.h Install) are in the game's set but not in its file
+                    // Mods' animations (runtime/anim/anim.h Install) are in the game's set but not in its file
                     const int live = static_cast<int>(std::count_if(jc::items(set, "sequences").begin(),
                                                                     jc::items(set, "sequences").end(),
                                                                     [](const auto &q)
@@ -4329,7 +4329,7 @@ namespace selftest
             End(s);
         }
 
-        // Custom animations (runtime/anim.h): tests/mods/anim-test's content animation MirageHandUp is registered and plays by
+        // Custom animations (runtime/anim/anim.h): tests/mods/anim-test's content animation MirageHandUp is registered and plays by
         // name, moving the first-person left hand from where the idle pose has it; a game sequence baked (posed frame by frame,
         // the bones read back) and installed under a new name plays back the same: baked again, its keys match the original's.
         void TestCustomAnimation()
@@ -4776,7 +4776,7 @@ namespace selftest
             End(s);
         }
 
-        // The engine's symbols and hooks by symbol (step 2 of the next ten steps): every pattern of runtime/symbols.toml is
+        // The engine's symbols and hooks by symbol (step 2 of the next ten steps): every pattern of runtime/engine/symbols.toml is
         // found, exactly once; the names the runtime's code works out are there too. tests/mods/hook-symbol detours
         // StaticLoadObject by name and counts the calls; with its Crash setting on, the next call faults in its detour: the load
         // still works (the guard goes on in the real function), the mod is stopped and named, and the game goes on.
@@ -5003,7 +5003,7 @@ namespace selftest
             End(s);
         }
 
-        // The cache system (core/cache_evict.h, core/cache_sched.h, game/object_query.h): the object index is built in slices by
+        // The cache system (core/cache/cache_evict.h, core/cache/cache_sched.h, game/object_query.h): the object index is built in slices by
         // the cache scheduler; its answers are the same as a scan of the whole object list, and faster (timed here against the
         // scans it replaced); the actor cache reads the levels' own actor lists; everything is under the eviction manager.
         // The memory manager (runtime/mem): it measures the process and its address space, finds a leak made on purpose, answers
@@ -5387,7 +5387,7 @@ namespace selftest
             End(s);
         }
 
-        // C# mods (runtime/mod_dotnet.h): the .NET runtime starts, examples/mods/hello-cs (built by game-test with the .NET
+        // C# mods (runtime/mods/mod_dotnet.h): the .NET runtime starts, examples/mods/hello-cs (built by game-test with the .NET
         // SDK) ticks and reads the player, an exception in a module switches it off, hot reload unloads the old assembly, and
         // C# scripts (examples/mods/hello-script, tests/mods/script-error) compile in the game or say why not.
         void TestCSharpMods()
@@ -7080,7 +7080,7 @@ defaultproperties
             End(s);
         }
 
-        // Step 27's profiler per mod (runtime/mod_profile.h), with tests/mods/profile-lua: idle, the mod's tick event is listed
+        // Step 27's profiler per mod (runtime/mods/mod_profile.h), with tests/mods/profile-lua: idle, the mod's tick event is listed
         // and cheap; asked to do busy work every tick, its tick event becomes its slowest callback and the mod goes over the
         // budget within two seconds; asked to stop, it is under again. Every loaded mod with code is listed (none with negative
         // times).
@@ -7670,7 +7670,7 @@ defaultproperties
             End(s);
         }
 
-        // The first-party mod mods/mirage-grapple, driven through its console functions (runtime/mods.h Eval): hooked to a
+        // The first-party mod mods/mirage-grapple, driven through its console functions (runtime/mods/mods.h Eval): hooked to a
         // point above and ahead of the player, the rope holds (the player never gets farther than its length), lifts the player
         // and is drawn in the world; in Pull mode it reels the player in until it lets go by itself; in Zip mode (the default)
         // it takes the player straight to a point in well under a second; released, the drawing is gone and the mod's move
@@ -9108,7 +9108,7 @@ defaultproperties
 
         // Step 31's skeletal mesh replacement, with tests/mods/arms-test: Faith's first-person arms
         // (CH_TKY_Crim_Fixer_1P.SK_UpperBody, loaded with the game's scripts before Mirage) replaced by box arms, a skinned
-        // model swapped in memory (runtime/models.h). Its module turns it on and off. On: the pawn's first-person mesh and the
+        // model swapped in memory (runtime/content/models.h). Its module turns it on and off. On: the pawn's first-person mesh and the
         // template new pawns copy (TdGame.Default__TdPlayerPawn.TdPawnMesh1p) draw the copy's mesh, with the box arms' bounds
         // (radius 63.8; the arms' are 123.0), her hand still where her skeleton puts it (the arms' animations play on the
         // model), and a respawned pawn gets it too. Off: the original on the pawn now and on the next one. Left on.

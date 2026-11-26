@@ -1,11 +1,11 @@
 // The caches in loader/src/core: TTL map, LRU, memory cache, signature cache, address cache.
-#include "core/address_cache.h"
-#include "core/cache.h"
+#include "core/cache/address_cache.h"
+#include "core/cache/cache.h"
 #include "core/clock.h"
-#include "core/lru_cache.h"
-#include "core/memory_cache.h"
-#include "core/signature_cache.h"
-#include "core/ttl_cache.h"
+#include "core/cache/lru_cache.h"
+#include "core/cache/memory_cache.h"
+#include "core/cache/signature_cache.h"
+#include "core/cache/ttl_cache.h"
 
 #include <gtest/gtest.h>
 #include <Windows.h>

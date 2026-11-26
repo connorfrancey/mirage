@@ -55,7 +55,7 @@ def content_kind(a: dict) -> str:
 
 
 def content_path(a: dict) -> str:
-    """Where a content mod replaces or changes this asset (see loader/src/runtime/content.h)."""
+    """Where a content mod replaces or changes this asset (see loader/src/runtime/content/content.h)."""
     return {"texture": f"content/textures/{a['full']}.png", "mesh": f"content/meshes/{a['full']}.glb",
             "defaults": f'content/defaults.toml: ["{a["full"]}"]'}[content_kind(a)]
 
@@ -119,7 +119,7 @@ class AssetBrowser(QMainWindow):
         self.title = QLabel(textFormat=Qt.TextFormat.RichText)
         self.title.setWordWrap(True)
         self.title.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        # Where a content mod puts its replacement of this asset (runtime/content.h names files by the full path)
+        # Where a content mod puts its replacement of this asset (runtime/content/content.h names files by the full path)
         self.content_path = QLineEdit(readOnly=True)
         self.content_path.setFont(mono)
         self.copy_path = QPushButton("Copy")

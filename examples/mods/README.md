@@ -43,7 +43,7 @@ Declared settings go into the mod's first module, or into the module named by `m
 key: `mirage::Get<std::string>("greeting")` in C++, `mirage.setting("greeting"):get()` in Lua. A module can also make
 its own settings in code (`mirage::Slider` members, `module:slider(...)`), which are listed after the declared ones.
 
-The full list of keys is in `loader/src/runtime/manifest.h`. Unknown keys are reported in the menu's log.
+The full list of keys is in `loader/src/runtime/mods/manifest.h`. Unknown keys are reported in the menu's log.
 
 ## Native mods
 

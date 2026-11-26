@@ -1,5 +1,5 @@
-// The profiler per mod (loader/src/runtime/mod_profile.h): calls summed per second into ms per tick, by callback
-#include "runtime/mod_profile.h"
+// The profiler per mod (loader/src/runtime/mods/mod_profile.h): calls summed per second into ms per tick, by callback
+#include "runtime/mods/mod_profile.h"
 
 #include <gtest/gtest.h>
 

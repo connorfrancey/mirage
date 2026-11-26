@@ -71,7 +71,7 @@ endif()
 #   mirage_library(MirageScript FOLDERS runtime/lua DEPENDS MirageCore LIBS lua::lua)
 
 # The first-party mods (mods/): native ones built as their own DLLs (cmake/FirstPartyMods.cmake), then every mod's
-# files embedded in the DLL, written to the mods folder at startup (runtime/firstparty.h)
+# files embedded in the DLL, written to the mods folder at startup (runtime/mods/firstparty.h)
 if(MIRAGE_GAME)
   include(cmake/FirstPartyMods.cmake)
   if(MSVC)

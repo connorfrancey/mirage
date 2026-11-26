@@ -168,7 +168,7 @@ Use it at the start of every phase, not only P0:
 
 - `git status` and the worktree: profiling-related files may have uncommitted user changes (the CMake files did on 2026-11-26). Preserve them.
 - `cmake/Features.cmake` and `cmake/project/Options.cmake` for the current gates.
-- `loader/src/core/profile.h`, `scheduler.h`, `runtime/mod_profile.h`, `runtime/mem/profiler.h` for drift from [01 §1.2](01_ARCHITECTURE.md#12-what-already-exists).
+- `loader/src/core/profile.h`, `scheduler.h`, `runtime/mods/mod_profile.h`, `runtime/mem/profiler.h` for drift from [01 §1.2](01_ARCHITECTURE.md#12-what-already-exists).
 - `loader/include/mirage/api.h`: the current last entry of `MirageApi`. New entries go after it.
 - `loader/src/selftest.cpp` `FeatureList()` for step names. If the planned split into `selftest/` ([plan](../plan/mirage-plan.md)) has landed, add steps in the new layout.
 
@@ -179,7 +179,7 @@ These notes cover points that are easy to get wrong. The design itself is in [01
 - **Hook install order:** install the `Present` hook together with `EndScene` in `hooks::Install`, and remove it in `Uninstall`. Collector-specific D3D9 hooks (draw calls) are installed and removed at run time, so they go through MirageHook transactions on the render thread.
 - **Engine hooks:** add new engine symbols to `symbols.toml`. The self-test that checks that every symbol resolves exactly once will then cover them.
 - **Thread-local storage:** use `thread_local` for the thread slot pointer. The DLL is loaded with `LoadLibrary`, so implicit TLS works on Windows Vista and later. Mirror's Edge needs Windows XP or later, and Mirage already uses `thread_local` (`profile.h`, `hooks.cpp`).
-- **Mod API:** add the entries to `api.h`, the runtime table in `runtime/mods.cpp`, the Lua bindings (find where an existing entry such as `memory_stats` is exposed to Lua and follow it; the location was not confirmed when this spec was written), and `managed/Mirage/Native/Api.g.cs` plus a `Profile` class, and update `tests/test_abi.cpp` offsets. Follow the API generator if [refactor plan phase 3](../refactor-plan.md) has landed by then.
+- **Mod API:** add the entries to `api.h`, the runtime table in `runtime/mods/mods.cpp`, the Lua bindings (find where an existing entry such as `memory_stats` is exposed to Lua and follow it; the location was not confirmed when this spec was written), and `managed/Mirage/Native/Api.g.cs` plus a `Profile` class, and update `tests/test_abi.cpp` offsets. Follow the API generator if [refactor plan phase 3](../refactor-plan.md) has landed by then.
 - **UE reads:** all object scans go through `game::RunOnGameThread` or the collector's game-thread `Poll`. Use `object_query` helpers and `game::ObjectId` for identity across ticks.
 
 ## 3. Testing

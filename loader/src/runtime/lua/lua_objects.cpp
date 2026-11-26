@@ -1,6 +1,6 @@
 // Lua mods: Game objects as Lua values (proxies), classes, change log, tests, movement (runtime/lua/lua_mod.h)
 #include "runtime/lua/lua_mod.h"
-#include "runtime/repl.h"
+#include "runtime/lua/repl.h"
 
 #include <limits>
 

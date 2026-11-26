@@ -13,7 +13,7 @@ commands; [mirage-plan.md](mirage-plan.md) has the plan (its steps are also call
   `main.lua`, `main.cs` (C#), UnrealScript `.uc` classes, and data (`levels/`, `kismet/`, `maps/`, `packages/`,
   `content/`, `routes/`).
 - Mods reach the game only through the **mod API**: a C function table, `MirageApi` in `loader/include/mirage/api.h`.
-  Lua (`runtime/mod_lua.cpp` and `runtime/lua/`) and C# (`managed/Mirage`) are bindings over the same table.
+  Lua (`runtime/mods/mod_lua.cpp` and `runtime/lua/`) and C# (`managed/Mirage`) are bindings over the same table.
 - The game's own types come from a **generated SDK** (`sdk/`, namespace `Classes`): C++ structs that match the game's
   memory. Never edit `sdk/`; change `tools/sdkgen` and run `uv run mirage sdk`.
 - There is an **in-game UI** (ImGui over D3D9): the mod manager, modules (switches and settings per feature).
@@ -54,13 +54,13 @@ commands; [mirage-plan.md](mirage-plan.md) has the plan (its steps are also call
 
 ## 4. How things flow
 
-**A mod loads.** `runtime/mods.cpp` finds folders, reads `mod.toml` (`manifest.cpp`), resolves order and
+**A mod loads.** `runtime/mods/mods.cpp` finds folders, reads `mod.toml` (`manifest.cpp`), resolves order and
 dependencies (`resolve.cpp`), then loads the native DLL (`mirage_mod_load(api, mod)`), `main.lua`, or `main.cs`.
 
-**The game calls a mod.** Every call into a mod's code passes one of two gates in `runtime/mods.cpp`:
+**The game calls a mod.** Every call into a mod's code passes one of two gates in `runtime/mods/mods.cpp`:
 `detail::Enter` (hooks, events, natives, triggers, moves) and `ModModule::Call` (a module's `on_tick`, `on_render`,
 ...). Both run the call under SEH (`Guarded`): a crash stops only that mod and records it in `crashes.toml`. Both
-time the call for the profiler (`runtime/mod_profile.h`).
+time the call for the profiler (`runtime/mods/mod_profile.h`).
 
 **Events.** The game layer reports ticks, level loads, deaths, actors added/removed; `mod_game.cpp`'s `Dispatch*`
 functions send them to subscribed mods (`MIRAGE_EVENT_*` in api.h; `mirage.on("tick", fn)` in Lua).
@@ -77,7 +77,7 @@ UnrealLib into its own package, then the engine loads it. Until it is built the 
    `OnGameThread([&] { ... })`.
 2. **Check `game::Pawn()` / `World()` for null every time**; they are null during loads.
 3. **Never edit `sdk/`.** Regenerate it.
-4. **Natives through `mirage::call`** (`runtime/call.h`): it lays out 4-byte UBOOL parameters correctly. Calling a
+4. **Natives through `mirage::call`** (`runtime/engine/call.h`): it lays out 4-byte UBOOL parameters correctly. Calling a
    native SDK function directly can pass bools wrong.
 5. **`AActor::SetLocation()` does not move the player**: write `pawn->Location`.
 6. **Engine hooks by pattern** (`game::FindPattern`), never fixed addresses.
@@ -120,7 +120,7 @@ In-game results: `<game>\Binaries\mirage\selftest-result.json` (steps, problems,
 
 **Add a unit test.** `tests/test_<name>.cpp` with GoogleTest; add it and any game-free source it needs to the list in
 `tests/CMakeLists.txt`. Code that touches the game can't be unit tested: split the pure part into its own file
-(like `runtime/mod_profile.cpp`).
+(like `runtime/mods/mod_profile.cpp`).
 
 **Add a Lua function.** All in the file of its area, `runtime/lua/lua_<area>.cpp` (modules, draw, objects, kismet,
 world, events, script): write it there with a `// mirage.my_fn(args): what it returns` comment, as a free function
@@ -143,7 +143,7 @@ Strength = 1800.0
 ```
 
 Kismet edits: `kismet/<map>.toml` with `[[op]]`, `[[link]]`, `[[unlink]]`, `[[set]]` (format in
-`runtime/kismet_layers.h`).
+`runtime/kismet/kismet_layers.h`).
 
 **Read the game's UnrealScript.** Decompile with UnrealLib (see the memory note or ask the user for the path):
 `UnrealScriptDecompiler.exe "<CookedPC>\TdGame.u" -s <CookedPC> -o <out> -q`.
@@ -157,12 +157,12 @@ editor, a feature every stage").
 
 | Task | Start in |
 |---|---|
-| A mod API function misbehaves | `runtime/mod_game.cpp` (C side), `runtime/lua/lua_<area>.cpp` (Lua side) |
-| A mod doesn't load | `runtime/mods.cpp`, `runtime/manifest.cpp`, `runtime/resolve.cpp`, the log |
-| Something about levels / actors placed by mods | `runtime/layers.cpp` |
-| Kismet | `runtime/kismet.cpp`, `runtime/kismet_layers.cpp` |
-| UnrealScript classes in mods | `runtime/classes.cpp`, `runtime/class_source.cpp`, `docs/mod-classes.md` |
-| Player, movement | `game/player_state.*`, `runtime/moves.cpp` |
+| A mod API function misbehaves | `runtime/mods/mod_game.cpp` (C side), `runtime/lua/lua_<area>.cpp` (Lua side) |
+| A mod doesn't load | `runtime/mods/mods.cpp`, `runtime/mods/manifest.cpp`, `runtime/engine/resolve.cpp`, the log |
+| Something about levels / actors placed by mods | `runtime/world/layers.cpp` |
+| Kismet | `runtime/kismet/kismet.cpp`, `runtime/kismet/kismet_layers.cpp` |
+| UnrealScript classes in mods | `runtime/classes.cpp`, `runtime/content/class_source.cpp`, `docs/mod-classes.md` |
+| Player, movement | `game/player_state.*`, `runtime/anim/moves.cpp` |
 | A crash | `<game>\Binaries\mirage\crashlogs\`, `runtime/crash_reporter.cpp` |
 | The mod manager window | `features/misc/mod_manager.cpp` |
 

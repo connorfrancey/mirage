@@ -1,6 +1,6 @@
 #include "core/scheduler.h"
 #include "core/profile.h"
-#include "core/cache.h"
+#include "core/cache/cache.h"
 #include "core/clock.h"
 #include "core/module.h"
 #include "core/optimizations.h"

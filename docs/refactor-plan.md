@@ -60,9 +60,9 @@ The biggest files mix several concerns, which makes every change touch a file th
 | File | Lines | Split along |
 |---|---|---|
 | `loader/src/selftest.cpp` | 7,665 | one file per area under `loader/src/selftest/` (layers, AI, Kismet, classes, physics, UI, ...), the shared helpers (`Begin`, `Probe`, `WaitFor`, `RestartAndWait`, `OnGameThread`) in `selftest/common.h`; `FeatureList()` stays the one list |
-| `loader/src/runtime/mod_lua.cpp` | 3,057 | one file per `mirage.*` area (`lua_draw.cpp`, `lua_world.cpp`, `lua_kismet.cpp`, `lua_physics.cpp`, ...), the class and registration table in `mod_lua.cpp` |
-| `loader/src/runtime/mod_game.cpp` | 1,892 | the C ABI by area, matching `api.h`'s sections (classes, layers, physics, actors, Kismet, movement) |
-| `loader/src/runtime/mods.cpp` | 1,765 | discovery and load order, loading and unloading, the API table |
+| `loader/src/runtime/mods/mod_lua.cpp` | 3,057 | one file per `mirage.*` area (`lua_draw.cpp`, `lua_world.cpp`, `lua_kismet.cpp`, `lua_physics.cpp`, ...), the class and registration table in `mod_lua.cpp` |
+| `loader/src/runtime/mods/mod_game.cpp` | 1,892 | the C ABI by area, matching `api.h`'s sections (classes, layers, physics, actors, Kismet, movement) |
+| `loader/src/runtime/mods/mods.cpp` | 1,765 | discovery and load order, loading and unloading, the API table |
 
 How, for each file:
 
@@ -112,8 +112,8 @@ implementation's header, `tests/test_abi.cpp`, the Lua binding and C#'s `Mod.cs`
 
 - Name the magic numbers found by reverse engineering (`0xA0` state flags, `0x2b2` NAME_Auto, factory offsets) in one
   header with a comment saying where each came from, if code uses them.
-- Look for code that grew twice: the mod-class lookup by `<mod id>:` exists in `runtime/layers.cpp` and
-  `runtime/mod_game.cpp` (`ActorSpawn`); one helper in `runtime/classes` would serve both.
+- Look for code that grew twice: the mod-class lookup by `<mod id>:` exists in `runtime/world/layers.cpp` and
+  `runtime/mods/mod_game.cpp` (`ActorSpawn`); one helper in `runtime/classes` would serve both.
 - Review every `shortcut:` comment (`grep -rn "shortcut:" loader`) and either do the upgrade or delete the shortcut.
 
 ## Order and size

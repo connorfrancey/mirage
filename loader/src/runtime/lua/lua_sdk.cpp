@@ -1,6 +1,6 @@
 // Game-thread reflection access for reviewed MirageAPIGen contracts.
 #include "runtime/lua/lua_mod.h"
-#include "runtime/reflect.h"
+#include "runtime/engine/reflect.h"
 #include "game/game.h"
 #include <sdk/Core.hpp>
 

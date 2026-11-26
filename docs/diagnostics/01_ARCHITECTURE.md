@@ -26,17 +26,17 @@ The framework is built on these sources. Each is **Verified** in the source as o
 | `PROF_ZONE`, `PROF_FRAME`, `PROF_PLOT`, `PROF_THREAD` macros, Tracy behind `MIRAGE_TRACY` | `loader/src/core/profile.h`, `cmake/Libraries.cmake` | Becomes the single front end, gaining a second sink ([§5](#5-instrumentation)) |
 | `clk::Now()`: TSC, unhooked, about 5 ns | `loader/src/core/clock.h` | The only timestamp source |
 | Scheduler: per-entry `avgUs/maxUs/lastUs`, render cost, 240-tick history | `loader/src/core/scheduler.h` | Module tick and render zones and a Scheduler collector |
-| Per-mod profiler: 2 ms per tick budget, per-callback totals | `loader/src/runtime/mod_profile.h` | Mod attribution, extended to emit zones |
+| Per-mod profiler: 2 ms per tick budget, per-callback totals | `loader/src/runtime/mods/mod_profile.h` | Mod attribution, extended to emit zones |
 | Memory monitor and profiler, heap tags, sampling allocator | `loader/src/runtime/mem/` | Memory collector ([02 §3](02_PROFILING_SYSTEMS.md#3-memory-profiler)) |
 | Hang detector (`BeatGame`, `BeatRender`, stack sample) | `loader/src/runtime/hang.h` | Stall markers and thread liveness |
 | Crash reporter and crash logger | `loader/src/runtime/crash_reporter.h`, `loader/src/diag.h` | Flight recorder flush on crash ([§7.3](#73-crash-and-hang-flight-recorder)) |
 | `events::Bus::Snapshot()` per-channel handler milliseconds | `loader/src/core/events.h` | Event collector |
 | `tasks::Snapshot()` worker statistics | `loader/src/core/tasks.h` | Thread collector |
-| Kismet trace: per-op activations per tick | `loader/src/runtime/kismet_trace.h` | Kismet rows in the UE3 collector |
-| Script hooks through the `ProcessInternal` detour | `loader/src/runtime/fhooks.h` | UnrealScript profiler ([02 §9](02_PROFILING_SYSTEMS.md#9-unrealscript-diagnostics)) |
+| Kismet trace: per-op activations per tick | `loader/src/runtime/kismet/kismet_trace.h` | Kismet rows in the UE3 collector |
+| Script hooks through the `ProcessInternal` detour | `loader/src/runtime/engine/fhooks.h` | UnrealScript profiler ([02 §9](02_PROFILING_SYSTEMS.md#9-unrealscript-diagnostics)) |
 | `game::OnTick`, `OnLevelLoad`, `OnScriptEvent` (ProcessEvent), `BlockingLoad`, `ConsoleCommand` | `loader/src/game/game.h` | Game-thread anchors |
 | D3D9 hooks: `EndScene` (vtable 42), `Reset` (16), `StretchRect` (34); `hooks.cpp` also defines `kSetVertexShaderConstantF = 94` | `loader/src/hooks.cpp` | Render-thread frame boundary and device access. Check what already hooks index 94 before the D3D9 collector hooks it ([02 §5](02_PROFILING_SYSTEMS.md#5-directx-9-diagnostics)). |
-| `symbols.toml`: `Tick`, `ProcessEvent`, `LevelLoad`, `StaticLoadObject`, `GPackageFileCache`, `UWorld::SingleLineCheck`, `FrameTimingAnchor` | `loader/src/runtime/symbols.toml` | Engine hook points |
+| `symbols.toml`: `Tick`, `ProcessEvent`, `LevelLoad`, `StaticLoadObject`, `GPackageFileCache`, `UWorld::SingleLineCheck`, `FrameTimingAnchor` | `loader/src/runtime/engine/symbols.toml` | Engine hook points |
 | ImGui `v1.92.9b-docking` with `DockingEnable`, layout in `Mirage.ini`, no multi-viewport | `cmake/Versions.cmake`, `hooks.cpp` `InitImGui` | UI host ([03](03_IMGUI_INTERFACE.md)) |
 | `imgui_flame_graph`, `imgui_club` linked into Mirage | `cmake/Libraries.cmake` | Flame graph and memory editor widgets |
 | GoogleTest (`MIRAGE_BUILD_TESTS`), Google Benchmark (`MIRAGE_BUILD_BENCHMARKS`, `bench/`) | `tests/`, `bench/` | Test and overhead harness ([04](04_IMPLEMENTATION_TESTING.md)) |
@@ -98,7 +98,7 @@ flowchart TB
 | Render collectors | `loader/src/render/diagnostics/` | core recorder, D3D9, `hooks.h` | ImGui (except the GPU overlay draw that lives in the UI layer) |
 | Analysis and I/O | `loader/src/core/profiler/analysis/`, `core/profiler/io/` | core recorder, Glaze (JSON), zstd | ImGui, UE |
 | UI | `loader/src/features/debug/profiler/` | everything above, ImGui, `imgui_flame_graph`, `imgui_club` | writing engine state directly |
-| Public API bridge | `loader/src/runtime/mod_profile.cpp` (extended), `lua/`, `managed/` | core recorder | — |
+| Public API bridge | `loader/src/runtime/mods/mod_profile.cpp` (extended), `lua/`, `managed/` | core recorder | — |
 
 The core and analysis layers build into the unit-test executable without the game, the same way `mod_profile` is tested in `tests/test_mod_profile.cpp`. Each UI window is a `Module` registered with `MEM_MODULE` and wired in `cmake/Features.cmake` as `mirage_feature(<name> debug GAME STAGE <n> FILES ...)`, following `memory_profiler`.
 

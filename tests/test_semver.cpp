@@ -1,5 +1,5 @@
-// Versions and ranges for mod manifests (loader/src/runtime/semver.h)
-#include "runtime/semver.h"
+// Versions and ranges for mod manifests (loader/src/runtime/mods/semver.h)
+#include "runtime/mods/semver.h"
 
 #include <gtest/gtest.h>
 

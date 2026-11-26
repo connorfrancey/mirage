@@ -6,7 +6,7 @@ Read this before building or editing a Mirror’s Edge mod. A Mirage mod is a di
 
 1. Read the repository’s `AGENTS.md` and the authoring commands in [Getting started](getting-started.md).
 2. Inspect an existing mod that uses the same mechanism. Use `examples/mods/hello-lua` for Lua modules, `examples/mods/high-steps` for class-default overrides, `tests/mods/layer-test` for actor layers, and `examples/mods/tech-demo` for a multi-system mod with cleanup and in-game tests.
-3. Confirm API names, arguments, return values, and callback threads. `loader/src/runtime/mod_lua.cpp` and `loader/src/runtime/lua/lua_*.cpp` define the actual Lua surface. The [C ABI reference](api-reference.md) describes underlying operations. For game classes and fields, use `uv run mirage sdk-browse TdGame.TdPawn` or the checked-in SDK headers. The [SDK guide](documentation/sdk.md) explains metadata export.
+3. Confirm API names, arguments, return values, and callback threads. `loader/src/runtime/mods/mod_lua.cpp` and `loader/src/runtime/lua/lua_*.cpp` define the actual Lua surface. The [C ABI reference](api-reference.md) describes underlying operations. For game classes and fields, use `uv run mirage sdk-browse TdGame.TdPawn` or the checked-in SDK headers. The [SDK guide](documentation/sdk.md) explains metadata export.
 4. Choose the smallest mechanism that implements the requested behavior. Choose content files for property defaults, asset replacement, or static level additions. Choose Lua for input, callbacks, UI, or dynamic behavior. Use C# or a native x86 DLL when an existing project or a required interface calls for it.
 5. Give the mod a unique lowercase, hyphen-separated ID, a semantic version, and a compatible `mirage` range in `mod.toml`. Keep the manifest beside the files the runtime loads. A Lua mod can use `main.lua` or `src/main.lua`. Lua `require("name")` resolves the helper beside the entry file, and dots in a module name indicate subdirectories.
 
@@ -127,7 +127,7 @@ the wave. Packages already opened keep their current version until the game rest
 ### Add or replace an animation
 
 Place a clip at `content/animations/<Name>.json`. A clip holds raw keys for each bone it changes. The format is
-described in `loader/src/runtime/anim.h` under "Custom animations", and `mods/mirage-blink` has examples. A new name
+described in `loader/src/runtime/anim/anim.h` under "Custom animations", and `mods/mirage-blink` has examples. A new name
 adds a sequence that Lua or the Animation Browser plays by that name. If the name matches one of the player's game
 sequences, in any case, the clip stands in for that sequence while the mod is enabled. Gameplay then plays it, and
 the game's notifies stay in place. Disabling the mod restores the game's keys. `mods/beta-faith` uses this to replace

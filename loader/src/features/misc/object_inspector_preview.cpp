@@ -2,8 +2,8 @@
 
 #include "core/tasks.h"
 #include "paths.h"
-#include "runtime/file_redirect.h"
-#include "runtime/packages.h"
+#include "runtime/content/file_redirect.h"
+#include "runtime/content/packages.h"
 
 #include <UnrealLib/Assets/SkeletalMesh.hpp>
 #include <UnrealLib/Assets/StaticMesh.hpp>

@@ -6,8 +6,8 @@
 #include "game/game.h"
 #include "hooks.h"
 #include "log.h"
-#include "runtime/mods.h"
-#include "runtime/script_patch.h"
+#include "runtime/mods/mods.h"
+#include "runtime/engine/script_patch.h"
 
 #include "sdk/SDK.hpp"
 
@@ -148,7 +148,7 @@ namespace crashhandler
 		}
 
 		// The script frames on the native stack: an FFrame is {vtable, Node, Object, Code, ...}, Node a function or
-		// state, Object an object, Code inside Node's bytecode (FFrame::Node at 4: runtime/inject.cpp finds it there)
+		// state, Object an object, Code inside Node's bytecode (FFrame::Node at 4: runtime/engine/inject.cpp finds it there)
 		void ScriptStack(Analysis& a, std::uintptr_t esp)
 		{
 			Classes::UClass* functionClass = Classes::UFunction::StaticClass();

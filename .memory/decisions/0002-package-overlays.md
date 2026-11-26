@@ -7,4 +7,4 @@
 - **Alternatives.** Switching redirects for already-open files is the observed failure case. Editing the installed originals would change the source input and complicate restoration.
 - **Consequences.** Verify redirect registration, package-open timing, and when a level or process restart is needed. Preserve stock package bytes and keep derived work in the existing cache.
 
-[Texture overlays](../../loader/src/runtime/texture_overlays.cpp), [in-game self-test](../../loader/src/selftest.cpp), [asset paths](../assets.md).
+[Texture overlays](../../loader/src/runtime/content/texture_overlays.cpp), [in-game self-test](../../loader/src/selftest.cpp), [asset paths](../assets.md).

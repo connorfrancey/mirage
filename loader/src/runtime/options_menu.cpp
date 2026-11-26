@@ -4,8 +4,8 @@
 #include "game/object_cache.h"
 #include "game/object_query.h"
 #include "game/uobject.h"
-#include "runtime/call.h"
-#include "runtime/fhooks.h"
+#include "runtime/engine/call.h"
+#include "runtime/engine/fhooks.h"
 #include "sdk/SDK.hpp"
 
 #include <spdlog/spdlog.h>

@@ -1,6 +1,6 @@
-// Key bindings (core/keys.h): combos with modifiers, which press fires which binding, names, and old configs.
-#include "core/bindings.h"
-#include "core/keys.h"
+// Key bindings (core/input/keys.h): combos with modifiers, which press fires which binding, names, and old configs.
+#include "core/input/bindings.h"
+#include "core/input/keys.h"
 
 #include <Windows.h>
 #include <gtest/gtest.h>

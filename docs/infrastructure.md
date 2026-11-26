@@ -9,17 +9,17 @@ lives, what thread it runs on, and how it fails safe.
 | Hang detector | `runtime/hang.h` (same module) | Notices a game thread without ticks or a render thread without frames, says where it is stuck, writes a report, tells the player the failsafe key |
 | Event bus | `core/events.h` | Typed events between parts that don't know each other; delivery now, on the game or render thread, or on a worker |
 | Background tasks | `core/tasks.h` | A small pool of low-priority workers; results continued on the game or render thread; cancellation |
-| Resource cache | `core/resource_cache.h` | Files read once and shared; kept under the cache budget; same contents shared (rapidhash) |
+| Resource cache | `core/cache/resource_cache.h` | Files read once and shared; kept under the cache budget; same contents shared (rapidhash) |
 | Config cache | `runtime/config_cache.h` | Mirage's TOML files parsed once, re-read when they change on disk, typed lookups by dotted key |
-| Weak cache | `core/weak_cache.h` | Values found while someone holds them, never kept alive by the cache |
-| Adaptive cache | `core/adaptive_cache.h` | ARC: balances recency and frequency on its own; a scan of one-off keys can't flush the hot set |
-| Reflection path cache | `runtime/reflect.h` | Dotted paths parsed once; each segment's member found through a one-entry inline cache |
+| Weak cache | `core/cache/weak_cache.h` | Values found while someone holds them, never kept alive by the cache |
+| Adaptive cache | `core/cache/adaptive_cache.h` | ARC: balances recency and frequency on its own; a scan of one-off keys can't flush the hot set |
+| Reflection path cache | `runtime/engine/reflect.h` | Dotted paths parsed once; each segment's member found through a one-entry inline cache |
 | Adaptive update scheduler | `core/scheduler.h` | Under load, Low/Background entries are stretched by their own cost: expensive ones give way first |
 | Allocators | `runtime/mem/allocators.h`, `pool.h`, `arena.h` | Buddy, small-object (size classes), small buffer, stack, slab pools, arenas |
 | Hashing | `core/hash.h` | rapidhash (header only) for keys and content fingerprints |
 
-Already there before and reused, not duplicated: the cache budget manager (`core/cache_evict.h`, now driven by the
-memory manager's adaptive budget), the cache scheduler (`core/cache_sched.h`), the crash logger (`diag.h`: first-chance
+Already there before and reused, not duplicated: the cache budget manager (`core/cache/cache_evict.h`, now driven by the
+memory manager's adaptive budget), the cache scheduler (`core/cache/cache_sched.h`), the crash logger (`diag.h`: first-chance
 faults in the menu and mods), the failsafe key (`failsafe.h`), and the allocation tracker (`runtime/mem/heap.h`,
 `sampler.h`).
 

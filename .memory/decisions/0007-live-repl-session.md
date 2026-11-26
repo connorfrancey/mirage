@@ -9,4 +9,4 @@ Both clients share a budgeted Lua session on the game thread with object lookup 
 
 The terminal client connects to an opt-in named pipe restricted to the game’s Windows account. There is no network listener. The pipe worker handles I/O with bounded requests and queues evaluation on the game thread.
 
-[REPL runtime](../../loader/src/runtime/mod_lua.cpp) · [Named pipe](../../loader/src/features/misc/repl_pipe.cpp)
+[REPL runtime](../../loader/src/runtime/mods/mod_lua.cpp) · [Named pipe](../../loader/src/features/misc/repl_pipe.cpp)

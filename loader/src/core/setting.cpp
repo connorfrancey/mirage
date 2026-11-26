@@ -1,6 +1,6 @@
 #include "core/setting.h"
-#include "core/keybinds.h"
-#include "core/keys.h"
+#include "core/input/keybinds.h"
+#include "core/input/keys.h"
 #include "core/module.h"
 #include "core/notify.h"
 #include "util/glz_compat.h"

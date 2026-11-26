@@ -1,6 +1,6 @@
 #include "features/misc/repl_pipe.h"
 #include "game/game.h"
-#include "runtime/repl.h"
+#include "runtime/lua/repl.h"
 #include "util/glz_compat.h"
 
 #include <Windows.h>

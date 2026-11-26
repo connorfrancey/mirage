@@ -47,7 +47,7 @@ Rewritten 2026-11-24 to cut history and bloat; the earlier text, with every step
 | Levels, gameplay | Layers, mod maps, routes, Kismet read/edit/layers/trace, physics, triggers, pieces, movers, custom moves, input actions, animation playback, missions, AI spawning | `runtime/layers`, `kismet*`, `physics`, `triggers`, `pieces`, `movers`, `moves`, `actions`, `anim` |
 | Rendering | Full-screen HLSL effects (ps_3_0, `postfx_*`) drawn at EndScene after the HUD; per-mod 3D lines (`world_draw_*`); debug renderer; `camera_get`; scene capture through `PortalTeleporter` and a `MaterialInstanceConstant` with a `TextureRenderTarget2D` (in `../../mods/mirage-portals`, from script) | `render/postfx`, `render/debug_renderer`, `runtime/mod_world` |
 | Game UI | A "Mod settings" page in the pause menu's Options with mods' sliders (`menu_slider`, `menu_slider_value`) | `runtime/options_menu` |
-| Tools | Mod manager, Object Inspector, level editor (layer actors, translate gizmo, picking), Lua REPL, per-mod profiler | `features/misc/`, `runtime/repl.h`, `mod_profile` |
+| Tools | Mod manager, Object Inspector, level editor (layer actors, translate gizmo, picking), Lua REPL, per-mod profiler | `features/misc/`, `runtime/lua/repl.h`, `mod_profile` |
 
 Engine facts for the rendering work (verified, 2026-11-24):
 
