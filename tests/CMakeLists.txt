@@ -146,8 +146,10 @@ if(MIRAGE_UNREALLIB)
           test_unreallib.cpp
           test_textures.cpp
           test_models.cpp
+          test_resource_pack.cpp
           ${CMAKE_SOURCE_DIR}/loader/src/runtime/content/model_files.cpp
           ${CMAKE_SOURCE_DIR}/loader/src/runtime/content/texture_files.cpp
+          ${CMAKE_SOURCE_DIR}/loader/src/runtime/content/resource_pack.cpp
           ${CMAKE_SOURCE_DIR}/loader/src/runtime/content/stb_impl.cpp
           ${CMAKE_SOURCE_DIR}/launcher/src/detect.cpp)
   target_include_directories(unreallib_tests PRIVATE ${CMAKE_SOURCE_DIR}/launcher/src ${CMAKE_SOURCE_DIR}/loader/src)
