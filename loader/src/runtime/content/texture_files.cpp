@@ -1,6 +1,7 @@
 #include "runtime/content/texture_files.h"
 
 #include "runtime/content/model_files.h"
+#include "runtime/content/resource_pack.h"
 
 #include <UnrealLib/Assets/BulkData.hpp>
 #include <UnrealLib/Assets/SkeletalMesh.hpp>
@@ -198,6 +199,13 @@ namespace mirage::textures
             if (p->tag) p->tag->bool_value = value;
         }
 
+        void SetName(std::vector<Property>& props, PackageModel& model, const std::string& name, std::string_view value)
+        {
+            Property* p = FindProperty(props, name);
+            if (!p) p = &AddProperty(props, model, name, PropertyType::Name, "NameProperty", 8);
+            p->value.value = NameValue{model.make_name(value)};
+        }
+
         struct Sound
         {
             std::vector<std::byte> ogg;
@@ -260,6 +268,40 @@ namespace mirage::textures
                 write_bulk_data(w, rec, m.data, base);
                 w.write_i32(m.width);
                 w.write_i32(m.height);
+            }
+            return w.take();
+        }
+
+        // Streamed Texture2D native data (version 536): mips [0, firstInlineMip) reference external .mrpd shard
+        // offsets via StoreInSeparateFile; mips [firstInlineMip, mipCount) are written inline.
+        std::vector<std::byte> NativeDataStreamed(const SerializationContext& ctx, BulkData sourceArt,
+                                                  const packs::TextureEntry& entry,
+                                                  const std::vector<std::vector<std::byte>>& inlineMips,
+                                                  std::uint64_t base)
+        {
+            BinaryWriter w(ctx);
+            write_bulk_data(w, sourceArt, {}, base);
+            w.write_i32(static_cast<std::int32_t>(entry.mips.size()));
+            for (std::size_t i = 0; i < entry.mips.size(); ++i)
+            {
+                const packs::MipRecord& mip = entry.mips[i];
+                BulkData rec;
+                if (i < entry.firstInlineMip)
+                {
+                    rec.flags = BulkDataFlag::StoreInSeparateFile;
+                    rec.element_count = static_cast<std::int32_t>(mip.byteSize);
+                    rec.size_on_disk = static_cast<std::int32_t>(mip.byteSize);
+                    rec.offset_in_file = static_cast<std::int32_t>(mip.offset);
+                    write_bulk_data(w, rec, {}, base);
+                } else
+                {
+                    const auto& bytes = inlineMips[i - entry.firstInlineMip];
+                    rec.flags = 0;
+                    rec.element_count = static_cast<std::int32_t>(bytes.size());
+                    write_bulk_data(w, rec, bytes, base);
+                }
+                w.write_i32(static_cast<std::int32_t>(mip.width));
+                w.write_i32(static_cast<std::int32_t>(mip.height));
             }
             return w.take();
         }
@@ -638,6 +680,9 @@ namespace mirage::textures
             BulkData sourceArt;
             Encoded encoded;
             PixelFormat original = PixelFormat::Unknown;
+            PackTextureRef pack;
+            bool streamable = false;
+            std::vector<std::vector<std::byte>> packInlineMips;
             std::shared_ptr<Assets::StaticMesh> mesh; // A mesh's replacement (else a texture's)
             std::shared_ptr<Assets::StaticMesh> bodyOf; // A replaced mesh's RB_BodySetup, given this mesh's shape
             std::shared_ptr<Assets::SkeletalMesh> skeletal; // A skeletal mesh's replacement
@@ -658,6 +703,66 @@ namespace mirage::textures
                                                 [&](ObjectIndex o) { return pkg.class_name(o); });
             const auto it = wanted.find(path);
             if (it == wanted.end()) continue;
+            if (it->second->pack)
+            {
+                if (isSound || isMesh)
+                {
+                    result.problems.push_back(path + ": a resource pack texture can only replace a Texture2D");
+                    continue;
+                }
+                try
+                {
+                    const packs::TextureEntry& entry = *it->second->pack.entry;
+                    if (entry.mips.empty()) throw Fail("pack texture has no mips");
+                    if (entry.firstInlineMip > entry.mips.size())
+                        throw Fail("pack texture firstInlineMip exceeds mip count");
+                    const Assets::Texture2D tex = Assets::read_texture2d(linker, ObjectRef{&pkg, idx});
+                    ObjectProperties op = linker.read_properties(ObjectRef{&pkg, idx});
+                    bool origNeverStream = false;
+                    if (const Property* ns = FindProperty(op.properties, "NeverStream"))
+                    {
+                        if (const auto* b = std::get_if<bool>(&ns->value.value)) origNeverStream = *b;
+                    }
+                    const bool streamable =
+                        (entry.flags & packs::kTexFlagForceNeverStream) == 0 &&
+                        cls != "LightMapTexture2D" &&
+                        cls != "ShadowMapTexture2D" &&
+                        !origNeverStream &&
+                        entry.firstInlineMip > 0;
+                    Edit e;
+                    e.index = idx;
+                    e.path = path;
+                    e.propertiesOffset = op.header.properties_offset;
+                    e.propertiesEnd = op.end_offset;
+                    e.oldNative = pkg.export_data(i).size() - op.end_offset;
+                    e.properties = std::move(op.properties);
+                    e.sourceArt = tex.source_art;
+                    e.original = tex.format;
+                    e.pack = it->second->pack;
+                    e.streamable = streamable;
+                    if (streamable)
+                    {
+                        e.packInlineMips.reserve(entry.mips.size() - entry.firstInlineMip);
+                        for (std::size_t m = entry.firstInlineMip; m < entry.mips.size(); ++m)
+                            e.packInlineMips.push_back(e.pack.reader->ReadMip(entry.mips[m]));
+                    } else
+                    {
+                        e.encoded.format = entry.format;
+                        e.encoded.mips.reserve(entry.mips.size());
+                        for (const packs::MipRecord& mip: entry.mips)
+                            e.encoded.mips.push_back({
+                                static_cast<int>(mip.width),
+                                static_cast<int>(mip.height),
+                                e.pack.reader->ReadMip(mip)
+                            });
+                    }
+                    edits.push_back(std::move(e));
+                } catch (const std::exception& ex)
+                {
+                    result.problems.push_back(path + ": " + ex.what());
+                }
+                continue;
+            }
             if (isSound != IsSoundFile(it->second->file))
             {
                 result.problems.push_back(
@@ -811,9 +916,10 @@ namespace mirage::textures
             if (e.skeletal)
                 return Assets::write_skeletal_mesh(*e.skeletal, ctx, pkg.profile().assets,
                                                    [&](std::string_view text) { return model.make_name(text); }, base);
-            return e.mesh
-                       ? Assets::write_static_mesh(*e.mesh, ctx, base)
-                       : NativeData(ctx, e.sourceArt, e.encoded, base);
+            if (e.mesh) return Assets::write_static_mesh(*e.mesh, ctx, base);
+            if (e.pack && e.streamable)
+                return NativeDataStreamed(ctx, e.sourceArt, *e.pack.entry, e.packInlineMips, base);
+            return NativeData(ctx, e.sourceArt, e.encoded, base);
         };
         for (Edit& e: edits)
         {
@@ -854,16 +960,42 @@ namespace mirage::textures
                 data.insert(data.end(), bytes.begin(), bytes.end());
                 continue;
             }
-            const Mip& top = e.encoded.mips.front();
-            SetInt(e.properties, model, "SizeX", top.width);
-            SetInt(e.properties, model, "SizeY", top.height);
-            SetInt(e.properties, model, "MipTailBaseIdx", static_cast<std::int32_t>(e.encoded.mips.size()) - 1);
-            SetBool(e.properties, model, "NeverStream", true);
-            if (e.encoded.format != e.original)
+            if (e.pack)
             {
-                Property* f = FindProperty(e.properties, "Format");
-                if (!f) throw Fail(e.path + " has no Format property");
-                f->value.value = EnumValue{model.make_name(Assets::to_string(e.encoded.format))};
+                const packs::TextureEntry& entry = *e.pack.entry;
+                SetInt(e.properties, model, "SizeX", static_cast<std::int32_t>(entry.width));
+                SetInt(e.properties, model, "SizeY", static_cast<std::int32_t>(entry.height));
+                SetInt(e.properties, model, "MipTailBaseIdx", static_cast<std::int32_t>(entry.mips.size()) - 1);
+                SetInt(e.properties, model, "LODBias", 0);
+                if (entry.format != e.original)
+                {
+                    Property* f = FindProperty(e.properties, "Format");
+                    if (!f) throw Fail(e.path + " has no Format property");
+                    f->value.value = EnumValue{model.make_name(Assets::to_string(entry.format))};
+                }
+                if (e.streamable)
+                {
+                    SetBool(e.properties, model, "NeverStream", false);
+                    SetName(e.properties, model, "TextureFileCacheName",
+                            e.pack.reader->VirtualTfcName(entry.mips[0].shardIndex));
+                } else
+                {
+                    SetBool(e.properties, model, "NeverStream", true);
+                    std::erase_if(e.properties, [](const Property& p) { return Lower(p.name) == "texturefilecachename"; });
+                }
+            } else
+            {
+                const Mip& top = e.encoded.mips.front();
+                SetInt(e.properties, model, "SizeX", top.width);
+                SetInt(e.properties, model, "SizeY", top.height);
+                SetInt(e.properties, model, "MipTailBaseIdx", static_cast<std::int32_t>(e.encoded.mips.size()) - 1);
+                SetBool(e.properties, model, "NeverStream", true);
+                if (e.encoded.format != e.original)
+                {
+                    Property* f = FindProperty(e.properties, "Format");
+                    if (!f) throw Fail(e.path + " has no Format property");
+                    f->value.value = EnumValue{model.make_name(Assets::to_string(e.encoded.format))};
+                }
             }
             replace_properties(model, e.index, e.propertiesOffset, e.propertiesEnd, e.properties);
             auto& data = model.export_data[e.index.export_index()];

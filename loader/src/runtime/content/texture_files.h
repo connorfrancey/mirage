@@ -28,8 +28,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <vector>
+
+namespace mirage::packs
+{
+    class PackReader;
+    struct TextureEntry;
+}
 
 namespace mirage::textures
 {
@@ -101,10 +108,18 @@ namespace mirage::textures
 
     bool IsSoundFile(const std::filesystem::path& file);
 
+    struct PackTextureRef
+    {
+        std::shared_ptr<const packs::PackReader> reader;
+        const packs::TextureEntry* entry = nullptr;
+        explicit operator bool() const { return reader != nullptr && entry != nullptr; }
+    };
+
     struct Replacement
     {
         std::string path; // Lowercase object path (NormalizePath)
-        std::filesystem::path file; // The mod's image, model or Ogg Vorbis file
+        std::filesystem::path file; // File-based replacement (image, model or Ogg)
+        PackTextureRef pack; // Resource-pack texture replacement (when set, `file` is unused)
     };
 
     struct Overlay
