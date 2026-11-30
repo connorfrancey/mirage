@@ -854,8 +854,23 @@ namespace
 				const Texture2D tex = read_texture2d(*r.linker, {&p, idx}, r.schema.get());
 				const std::uint64_t candidatePx = MaxPayloadPixels(tex);
 				if (existingIt != entries.end()) {
-					if (existingIt->second.existedBeforeRun && !opt.overwrite) return;
 					if (candidatePx <= existingIt->second.bestPixels) return;
+					if (existingIt->second.existedBeforeRun && !opt.overwrite) {
+						const auto [w, h] = LargestPayloadDims(tex);
+						ManifestEntry& cur = existingIt->second;
+						cur.cls = cls;
+						cur.width = w;
+						cur.height = h;
+						cur.bestPixels =
+							static_cast<std::uint64_t>(std::max(0, w)) * static_cast<std::uint64_t>(std::max(0, h));
+						cur.format = tex.format_name;
+						cur.srgb = tex.srgb;
+						cur.compression = tex.compression_settings;
+						cur.lodGroup = tex.lod_group;
+						cur.neverStream = tex.properties.get_bool("NeverStream").value_or(false);
+						cur.cubemapFace = cur.cubemapFace || cubemapFaces.contains(key);
+						return;
+					}
 				}
 
 				const auto [diskPath, relFile] = OutputPaths(outDir, full, ext);
@@ -934,7 +949,6 @@ namespace
 				if (r.used >= kPackagesPerLinker) r.Fresh();
 				const Package* p = r.linker->find_package(pkgName);
 				if (!p) continue;
-				bool content = false;
 				const auto& exports = p->exports();
 				for (std::size_t i = 0; i < exports.size(); ++i) {
 					const auto idx = ObjectIndex::from_export(i);
@@ -942,7 +956,6 @@ namespace
 					if (opt.includeCubemaps && cls == "TextureCube") {
 						const std::string cubePath = p->object_path(idx);
 						if (cubePath.find("Default__") != std::string::npos) continue;
-						content = true;
 						const std::string cubeFull = Lower(FullPath(*p, idx, pkgName, cubePath));
 						const bool cubeMatchesFilter = filterLower.empty() || cubeFull.find(filterLower) != std::string::npos;
 						try {
@@ -967,10 +980,9 @@ namespace
 						continue;
 					}
 					if (!WantedDumpTextureClass(cls, opt)) continue;
-					content = true;
 					processTexture(*p, idx, pkgName, cls, false);
 				}
-				if (content && !p->name().empty() && pkgName != "Core" && pkgName != "Engine" &&
+				if (!p->name().empty() && pkgName != "Core" && pkgName != "Engine" &&
 					pkgName != "GameFramework" && pkgName != "TdGame")
 					++r.used;
 			} catch (const std::exception& ex) {
@@ -1035,14 +1047,17 @@ int main(int argc, char** argv)
 			DumpOptions opt;
 			for (int i = 4; i < argc; ++i) {
 				const std::string arg = argv[i];
-				if (arg == "--format" && i + 1 < argc) {
-					opt.format = argv[++i];
+				if (arg == "--format" || arg == "--filter") {
+					if (i + 1 >= argc) {
+						std::fprintf(stderr, "mirage_assets: missing value for %s\n", arg.c_str());
+						return 2;
+					}
+					if (arg == "--format") opt.format = argv[++i];
+					else opt.filter = argv[++i];
 				} else if (arg == "--include-lightmaps") {
 					opt.includeLightmaps = true;
 				} else if (arg == "--include-cubemaps") {
 					opt.includeCubemaps = true;
-				} else if (arg == "--filter" && i + 1 < argc) {
-					opt.filter = argv[++i];
 				} else if (arg == "--overwrite") {
 					opt.overwrite = true;
 				} else {
