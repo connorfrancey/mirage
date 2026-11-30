@@ -6,6 +6,7 @@
 //                                                            serialized size, a one-line summary, details, references)
 //   mirage_assets preview <CookedPC> <package> <path> <dir>  a texture, cube map or mesh as PNG, or a sound's file
 //                                                            (Ogg); prints the file written
+//   mirage_assets dump-textures <CookedPC> <out_dir> [opts]  dump full-resolution textures (PNG or DDS) + manifest
 //
 // Cooked packages repeat the assets they use (seek-free maps carry copies), so an asset is read once, where it is
 // first seen, and its other copies are only counted. A Linker can't drop packages and this process is 32-bit: a fresh
@@ -22,8 +23,11 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <limits>
 #include <exception>
 #include <filesystem>
@@ -35,6 +39,7 @@
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -556,6 +561,468 @@ namespace
 		}
 		throw std::runtime_error("no preview for a " + cls);
 	}
+
+	std::string Lower(std::string s)
+	{
+		std::transform(s.begin(), s.end(), s.begin(),
+					   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+		return s;
+	}
+
+	std::string Fnv1a64File(const fs::path& file)
+	{
+		std::ifstream in(file, std::ios::binary);
+		if (!in) throw std::runtime_error("can't open " + file.string() + " for hashing");
+		std::uint64_t hash = 14695981039346656037ULL;
+		std::array<char, 65536> buf{};
+		while (in) {
+			in.read(buf.data(), static_cast<std::streamsize>(buf.size()));
+			const std::streamsize got = in.gcount();
+			for (std::streamsize i = 0; i < got; ++i) {
+				hash ^= static_cast<std::uint8_t>(buf[static_cast<std::size_t>(i)]);
+				hash *= 1099511628211ULL;
+			}
+		}
+		char hex[20];
+		std::snprintf(hex, sizeof hex, "%016llx", static_cast<unsigned long long>(hash));
+		return hex;
+	}
+
+	std::string SanitizeSegment(std::string seg)
+	{
+		for (char& c : seg) {
+			const auto uc = static_cast<unsigned char>(c);
+			if (uc < 0x20 || c == '<' || c == '>' || c == ':' || c == '"' || c == '/' || c == '\\' || c == '|' ||
+				c == '?' || c == '*') {
+				c = '_';
+			}
+		}
+		while (!seg.empty() && (seg.back() == ' ' || seg.back() == '.')) seg.pop_back();
+		if (seg.empty() || seg == "." || seg == "..") seg = "_";
+		return seg;
+	}
+
+	// Returns {filesystem path under outDir, forward-slash relative path for JSON}
+	std::pair<fs::path, std::string> OutputPaths(const fs::path& outDir, const std::string& fullPath,
+												 const std::string& ext)
+	{
+		fs::path disk = outDir;
+		std::string rel;
+		std::size_t start = 0;
+		while (start <= fullPath.size()) {
+			const std::size_t dot = fullPath.find('.', start);
+			const std::size_t end = dot == std::string::npos ? fullPath.size() : dot;
+			std::string seg = SanitizeSegment(fullPath.substr(start, end - start));
+			if (dot == std::string::npos) {
+				seg += "." + ext;
+				disk /= seg;
+				rel += (rel.empty() ? "" : "/") + seg;
+				break;
+			}
+			disk /= seg;
+			rel += (rel.empty() ? "" : "/") + seg;
+			start = dot + 1;
+		}
+		return {std::move(disk), std::move(rel)};
+	}
+
+	std::pair<int, int> WriteDds(const fs::path& out, const Texture2D& tex, const Package& pkg, Linker& linker)
+	{
+		const bool isCompressed = tex.format == PixelFormat::DXT1 || tex.format == PixelFormat::DXT3 ||
+								  tex.format == PixelFormat::DXT5;
+		const bool isUncompressed = tex.format == PixelFormat::A8R8G8B8 || tex.format == PixelFormat::G8;
+		if (!isCompressed && !isUncompressed)
+			throw std::runtime_error("unsupported DDS pixel format: " + tex.format_name);
+
+		struct RawMip
+		{
+			int width = 0;
+			int height = 0;
+			std::vector<std::byte> bytes;
+		};
+		std::vector<RawMip> chain;
+		std::string lastErr;
+		std::size_t startIdx = tex.mips.size();
+		for (std::size_t i = 0; i < tex.mips.size(); ++i) {
+			const TextureMip& m = tex.mips[i];
+			if (!m.data.has_payload() || m.size_x <= 0 || m.size_y <= 0) continue;
+			const auto expected = surface_size(tex.format, static_cast<std::uint32_t>(m.size_x),
+											   static_cast<std::uint32_t>(m.size_y));
+			if (!expected) continue;
+			try {
+				std::vector<std::byte> bytes = load_mip(pkg, tex, i, &linker);
+				if (bytes.size() < *expected) {
+					lastErr = "mip payload shorter than expected surface size";
+					continue;
+				}
+				bytes.resize(static_cast<std::size_t>(*expected));
+				chain.push_back({m.size_x, m.size_y, std::move(bytes)});
+				startIdx = i;
+				break;
+			} catch (const std::exception& ex) {
+				lastErr = ex.what();
+			}
+		}
+		if (chain.empty())
+			throw std::runtime_error(lastErr.empty() ? "no readable mip for DDS" : lastErr);
+
+		for (std::size_t i = startIdx + 1; i < tex.mips.size(); ++i) {
+			const int prevW = chain.back().width;
+			const int prevH = chain.back().height;
+			if (prevW == 1 && prevH == 1) break;
+			const int expW = std::max(1, prevW / 2);
+			const int expH = std::max(1, prevH / 2);
+			const TextureMip& m = tex.mips[i];
+			if (m.size_x != expW || m.size_y != expH || !m.data.has_payload()) break;
+			const auto expected = surface_size(tex.format, static_cast<std::uint32_t>(expW),
+											   static_cast<std::uint32_t>(expH));
+			if (!expected) break;
+			try {
+				std::vector<std::byte> bytes = load_mip(pkg, tex, i, &linker);
+				if (bytes.size() < *expected) break;
+				bytes.resize(static_cast<std::size_t>(*expected));
+				chain.push_back({expW, expH, std::move(bytes)});
+			} catch (...) {
+				break;
+			}
+		}
+
+		const int topW = chain.front().width;
+		const int topH = chain.front().height;
+		std::array<std::uint8_t, 128> hdr{};
+		auto put32 = [&](std::size_t off, std::uint32_t v) { std::memcpy(hdr.data() + off, &v, 4); };
+
+		std::memcpy(hdr.data(), "DDS ", 4);
+		put32(4, 124);	// dwSize
+		// DDSD_CAPS | DDSD_HEIGHT | DDSD_WIDTH | DDSD_PIXELFORMAT | DDSD_MIPMAPCOUNT | (LINEARSIZE or PITCH)
+		const std::uint32_t flags = 0x1u | 0x2u | 0x4u | 0x1000u | 0x20000u | (isCompressed ? 0x80000u : 0x8u);
+		put32(8, flags);
+		put32(12, static_cast<std::uint32_t>(topH));
+		put32(16, static_cast<std::uint32_t>(topW));
+		const std::uint32_t pitchOrLinear =
+			isCompressed ? static_cast<std::uint32_t>(chain.front().bytes.size())
+						 : static_cast<std::uint32_t>(topW * (tex.format == PixelFormat::A8R8G8B8 ? 4 : 1));
+		put32(20, pitchOrLinear);
+		put32(28, static_cast<std::uint32_t>(chain.size()));
+		put32(76, 32);	// ddspf.dwSize
+		switch (tex.format) {
+		case PixelFormat::DXT1:
+			put32(80, 0x4u);	// DDPF_FOURCC
+			std::memcpy(hdr.data() + 84, "DXT1", 4);
+			break;
+		case PixelFormat::DXT3:
+			put32(80, 0x4u);
+			std::memcpy(hdr.data() + 84, "DXT3", 4);
+			break;
+		case PixelFormat::DXT5:
+			put32(80, 0x4u);
+			std::memcpy(hdr.data() + 84, "DXT5", 4);
+			break;
+		case PixelFormat::A8R8G8B8:
+			put32(80, 0x41u);	// DDPF_RGB | DDPF_ALPHAPIXELS
+			put32(88, 32);
+			put32(92, 0x00FF0000u);
+			put32(96, 0x0000FF00u);
+			put32(100, 0x000000FFu);
+			put32(104, 0xFF000000u);
+			break;
+		case PixelFormat::G8:
+			put32(80, 0x20000u);	// DDPF_LUMINANCE
+			put32(88, 8);
+			put32(92, 0x000000FFu);
+			break;
+		default:
+			break;
+		}
+		std::uint32_t caps = 0x1000u;	// DDSCAPS_TEXTURE
+		if (chain.size() > 1) caps |= 0x8u | 0x400000u;	// DDSCAPS_COMPLEX | DDSCAPS_MIPMAP
+		put32(108, caps);
+
+		std::ofstream f(out, std::ios::binary | std::ios::trunc);
+		if (!f) throw std::runtime_error("can't write " + out.string());
+		f.write(reinterpret_cast<const char*>(hdr.data()), static_cast<std::streamsize>(hdr.size()));
+		for (const RawMip& m : chain) {
+			if (!m.bytes.empty())
+				f.write(reinterpret_cast<const char*>(m.bytes.data()), static_cast<std::streamsize>(m.bytes.size()));
+		}
+		if (!f) throw std::runtime_error("failed while writing " + out.string());
+		return {topW, topH};
+	}
+
+	struct DumpOptions
+	{
+		std::string format = "png";
+		bool includeLightmaps = false;
+		bool includeCubemaps = false;
+		std::string filter;
+		bool overwrite = false;
+	};
+
+	bool WantedDumpTextureClass(const std::string& cls, const DumpOptions& opt)
+	{
+		if (cls == "Texture2D" || cls == "TextureFlipBook") return true;
+		if (opt.includeLightmaps && (cls == "LightMapTexture2D" || cls == "ShadowMapTexture2D")) return true;
+		return false;
+	}
+
+	std::uint64_t MaxPayloadPixels(const Texture2D& tex)
+	{
+		std::uint64_t best = 0;
+		for (const TextureMip& m : tex.mips) {
+			if (!m.data.has_payload() || m.size_x <= 0 || m.size_y <= 0) continue;
+			const auto px = static_cast<std::uint64_t>(m.size_x) * static_cast<std::uint64_t>(m.size_y);
+			if (px > best) best = px;
+		}
+		return best;
+	}
+
+	std::pair<int, int> LargestPayloadDims(const Texture2D& tex)
+	{
+		std::uint64_t best = 0;
+		int bw = tex.size_x, bh = tex.size_y;
+		for (const TextureMip& m : tex.mips) {
+			if (!m.data.has_payload() || m.size_x <= 0 || m.size_y <= 0) continue;
+			const auto px = static_cast<std::uint64_t>(m.size_x) * static_cast<std::uint64_t>(m.size_y);
+			if (px > best) {
+				best = px;
+				bw = m.size_x;
+				bh = m.size_y;
+			}
+		}
+		return {bw, bh};
+	}
+
+	int DumpTextures(const fs::path& cooked, const fs::path& outDir, const DumpOptions& opt)
+	{
+		if (!fs::is_directory(cooked)) {
+			std::fprintf(stderr, "mirage_assets: no folder %s\n", cooked.string().c_str());
+			return 1;
+		}
+		const std::string ext = Lower(opt.format);
+		if (ext != "png" && ext != "dds") {
+			std::fprintf(stderr, "mirage_assets: unsupported --format '%s' (expected png or dds)\n", opt.format.c_str());
+			return 2;
+		}
+		fs::create_directories(outDir);
+
+		std::vector<fs::path> files;
+		for (const auto& entry : fs::recursive_directory_iterator(cooked)) {
+			if (!entry.is_regular_file()) continue;
+			const std::string fext = Lower(entry.path().extension().string());
+			if (fext == ".upk" || fext == ".me1") files.push_back(entry.path());
+		}
+		std::sort(files.begin(), files.end());
+
+		const std::string filterLower = Lower(opt.filter);
+
+		struct ManifestEntry
+		{
+			std::string path;
+			std::string file;
+			std::string cls;
+			int width = 0;
+			int height = 0;
+			std::string format;
+			bool srgb = true;
+			std::string compression;
+			std::string lodGroup;
+			bool neverStream = false;
+			std::string sourceHash;
+			bool cubemapFace = false;
+			std::uint64_t bestPixels = 0;
+			bool existedBeforeRun = false;
+		};
+
+		std::map<std::string, ManifestEntry> entries;
+		std::unordered_set<std::string> cubemapFaces;
+		std::unordered_set<std::string> failedKeys;
+		std::size_t dumped = 0, skipped = 0, failed = 0;
+
+		Reader r{cooked};
+		r.Fresh();
+
+		auto processTexture = [&](const Package& p, ObjectIndex idx, const std::string& pkgName, const std::string& cls,
+								  bool forceInclude) {
+			const std::string objPath = p.object_path(idx);
+			if (objPath.find("Default__") != std::string::npos) return;
+			const std::string full = FullPath(p, idx, pkgName, objPath);
+			const std::string key = Lower(full);
+			if (!forceInclude && !filterLower.empty() && key.find(filterLower) == std::string::npos) return;
+
+			const auto existingIt = entries.find(key);
+			try {
+				const Texture2D tex = read_texture2d(*r.linker, {&p, idx}, r.schema.get());
+				const std::uint64_t candidatePx = MaxPayloadPixels(tex);
+				if (existingIt != entries.end()) {
+					if (existingIt->second.existedBeforeRun && !opt.overwrite) return;
+					if (candidatePx <= existingIt->second.bestPixels) return;
+				}
+
+				const auto [diskPath, relFile] = OutputPaths(outDir, full, ext);
+				const bool alreadyOnDisk = (existingIt == entries.end()) && fs::exists(diskPath);
+				const bool neverStream = tex.properties.get_bool("NeverStream").value_or(false);
+
+				ManifestEntry rec;
+				rec.path = key;
+				rec.file = relFile;
+				rec.cls = cls;
+				rec.format = tex.format_name;
+				rec.srgb = tex.srgb;
+				rec.compression = tex.compression_settings;
+				rec.lodGroup = tex.lod_group;
+				rec.neverStream = neverStream;
+				rec.cubemapFace = cubemapFaces.contains(key);
+
+				if (alreadyOnDisk && !opt.overwrite) {
+					const auto [w, h] = LargestPayloadDims(tex);
+					rec.width = w;
+					rec.height = h;
+					rec.bestPixels = static_cast<std::uint64_t>(std::max(0, w)) * static_cast<std::uint64_t>(std::max(0, h));
+					rec.sourceHash = Fnv1a64File(diskPath);
+					rec.existedBeforeRun = true;
+					entries[key] = std::move(rec);
+					if (failedKeys.erase(key) > 0 && failed > 0) --failed;
+					++skipped;
+					return;
+				}
+
+				fs::create_directories(diskPath.parent_path());
+				int outW = 0, outH = 0;
+				if (ext == "dds") {
+					std::tie(outW, outH) = WriteDds(diskPath, tex, p, *r.linker);
+				} else {
+					std::optional<Image> decoded;
+					std::string lastErr;
+					for (std::size_t mi = 0; mi < tex.mips.size(); ++mi) {
+						const TextureMip& m = tex.mips[mi];
+						if (!m.data.has_payload() || m.size_x <= 0 || m.size_y <= 0) continue;
+						try {
+							decoded = decode_mip(p, tex, mi, r.linker.get());
+							outW = m.size_x;
+							outH = m.size_y;
+							break;
+						} catch (const std::exception& ex) {
+							lastErr = ex.what();
+						}
+					}
+					if (!decoded)
+						throw std::runtime_error(lastErr.empty() ? "no readable mip" : lastErr);
+					decoded->save_png(diskPath);
+				}
+
+				rec.width = outW;
+				rec.height = outH;
+				rec.bestPixels = static_cast<std::uint64_t>(std::max(0, outW)) * static_cast<std::uint64_t>(std::max(0, outH));
+				rec.sourceHash = Fnv1a64File(diskPath);
+				rec.existedBeforeRun = false;
+
+				const bool isNew = (existingIt == entries.end());
+				entries[key] = std::move(rec);
+				if (failedKeys.erase(key) > 0 && failed > 0) --failed;
+				if (isNew) ++dumped;
+			} catch (const std::exception& ex) {
+				if (existingIt == entries.end() && failedKeys.insert(key).second) {
+					++failed;
+					std::fprintf(stderr, "mirage_assets: failed %s (%s): %s\n", full.c_str(), pkgName.c_str(), ex.what());
+				}
+			}
+		};
+
+		for (std::size_t n = 0; n < files.size(); ++n) {
+			const std::string pkgName = files[n].stem().string();
+			try {
+				if (r.used >= kPackagesPerLinker) r.Fresh();
+				const Package* p = r.linker->find_package(pkgName);
+				if (!p) continue;
+				bool content = false;
+				const auto& exports = p->exports();
+				for (std::size_t i = 0; i < exports.size(); ++i) {
+					const auto idx = ObjectIndex::from_export(i);
+					const std::string cls = p->class_name(idx);
+					if (opt.includeCubemaps && cls == "TextureCube") {
+						const std::string cubePath = p->object_path(idx);
+						if (cubePath.find("Default__") != std::string::npos) continue;
+						content = true;
+						const std::string cubeFull = Lower(FullPath(*p, idx, pkgName, cubePath));
+						const bool cubeMatchesFilter = filterLower.empty() || cubeFull.find(filterLower) != std::string::npos;
+						try {
+							const TextureCube cube = read_texture_cube(*r.linker, {p, idx}, r.schema.get());
+							for (const ObjectIndex faceIdx : cube.faces) {
+								if (faceIdx.is_null()) continue;
+								const Resolution res = r.linker->resolve(*p, faceIdx);
+								if (res.status != ResolveStatus::Export || !res.target.package) continue;
+								const Package& fp = *res.target.package;
+								const std::string fCls = fp.class_name(res.target.index);
+								if (!is_texture2d_class(fCls)) continue;
+								const std::string fPath = fp.object_path(res.target.index);
+								const std::string fKey = Lower(FullPath(fp, res.target.index, fp.name(), fPath));
+								cubemapFaces.insert(fKey);
+								if (auto it = entries.find(fKey); it != entries.end()) it->second.cubemapFace = true;
+								if (cubeMatchesFilter || fKey.find(filterLower) != std::string::npos)
+									processTexture(fp, res.target.index, fp.name(), fCls, cubeMatchesFilter);
+							}
+						} catch (const std::exception& ex) {
+							std::fprintf(stderr, "mirage_assets: cubemap %s: %s\n", cubeFull.c_str(), ex.what());
+						}
+						continue;
+					}
+					if (!WantedDumpTextureClass(cls, opt)) continue;
+					content = true;
+					processTexture(*p, idx, pkgName, cls, false);
+				}
+				if (content && !p->name().empty() && pkgName != "Core" && pkgName != "Engine" &&
+					pkgName != "GameFramework" && pkgName != "TdGame")
+					++r.used;
+			} catch (const std::exception& ex) {
+				std::fprintf(stderr, "mirage_assets: %s: %s\n", pkgName.c_str(), ex.what());
+				r.Fresh();
+			}
+			if ((n + 1) % 100 == 0 || n + 1 == files.size()) {
+				std::fprintf(stderr, "mirage_assets: [%zu/%zu packages] dumped %zu, skipped %zu, failed %zu\n",
+							 n + 1, files.size(), dumped, skipped, failed);
+			}
+		}
+
+		// Write mirage-textures.json manifest (sorted by lowercase path via std::map)
+		const fs::path manifestPath = outDir / "mirage-textures.json";
+		std::ofstream mf(manifestPath, std::ios::binary | std::ios::trunc);
+		if (!mf) {
+			std::fprintf(stderr, "mirage_assets: can't write %s\n", manifestPath.string().c_str());
+			return 1;
+		}
+		mf << "{\n"
+		   << "  \"version\": 1,\n"
+		   << "  \"format\": " << Json(ext) << ",\n"
+		   << "  \"textures\": [\n";
+		bool first = true;
+		for (const auto& [key, e] : entries) {
+			if (!first) mf << ",\n";
+			first = false;
+			mf << "    {\n"
+			   << "      \"path\": " << Json(e.path) << ",\n"
+			   << "      \"file\": " << Json(e.file) << ",\n"
+			   << "      \"class\": " << Json(e.cls) << ",\n"
+			   << "      \"width\": " << e.width << ",\n"
+			   << "      \"height\": " << e.height << ",\n"
+			   << "      \"format\": " << Json(e.format) << ",\n"
+			   << "      \"srgb\": " << (e.srgb ? "true" : "false") << ",\n"
+			   << "      \"compression\": " << Json(e.compression) << ",\n"
+			   << "      \"lod_group\": " << Json(e.lodGroup) << ",\n"
+			   << "      \"never_stream\": " << (e.neverStream ? "true" : "false") << ",\n"
+			   << "      \"source_hash\": " << Json(e.sourceHash);
+			if (e.cubemapFace) mf << ",\n      \"cubemap_face\": true";
+			mf << "\n    }";
+		}
+		mf << "\n  ]\n}\n";
+		if (!mf) {
+			std::fprintf(stderr, "mirage_assets: failed while writing %s\n", manifestPath.string().c_str());
+			return 1;
+		}
+
+		std::printf("mirage_assets: dumped %zu, skipped %zu, failed %zu (manifest: %s)\n",
+					dumped, skipped, failed, manifestPath.string().c_str());
+		return (failed > 0 && dumped == 0 && skipped == 0) ? 1 : 0;
+	}
 }
 
 int main(int argc, char** argv)
@@ -564,8 +1031,32 @@ int main(int argc, char** argv)
 		const std::string mode = argc > 1 ? argv[1] : "";
 		if (mode == "catalog" && argc == 4) return Catalog(argv[2], argv[3]);
 		if (mode == "preview" && argc == 6) return Preview(argv[2], argv[3], argv[4], argv[5]);
-		std::fprintf(stderr, "usage: mirage_assets catalog <CookedPC> <out.jsonl>\n"
-							 "       mirage_assets preview <CookedPC> <package> <path> <out dir>\n");
+		if (mode == "dump-textures" && argc >= 4) {
+			DumpOptions opt;
+			for (int i = 4; i < argc; ++i) {
+				const std::string arg = argv[i];
+				if (arg == "--format" && i + 1 < argc) {
+					opt.format = argv[++i];
+				} else if (arg == "--include-lightmaps") {
+					opt.includeLightmaps = true;
+				} else if (arg == "--include-cubemaps") {
+					opt.includeCubemaps = true;
+				} else if (arg == "--filter" && i + 1 < argc) {
+					opt.filter = argv[++i];
+				} else if (arg == "--overwrite") {
+					opt.overwrite = true;
+				} else {
+					std::fprintf(stderr, "mirage_assets: unknown option '%s'\n", arg.c_str());
+					return 2;
+				}
+			}
+			return DumpTextures(argv[2], argv[3], opt);
+		}
+		std::fprintf(stderr,
+					 "usage: mirage_assets catalog <CookedPC> <out.jsonl>\n"
+					 "       mirage_assets preview <CookedPC> <package> <path> <out dir>\n"
+					 "       mirage_assets dump-textures <CookedPC> <out_dir> [--format png|dds]\n"
+					 "           [--include-lightmaps] [--include-cubemaps] [--filter <substr>] [--overwrite]\n");
 		return 2;
 	} catch (const std::exception& ex) {
 		std::fprintf(stderr, "mirage_assets: %s\n", ex.what());

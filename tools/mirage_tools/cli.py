@@ -1077,14 +1077,28 @@ ASSET_DB = ROOT / "build" / "asset-catalog.sqlite"
 @config_option
 @click.argument("query", required=False)
 @click.option("--rebuild", is_flag=True, help="Read the game's assets again (after a game update).")
+@click.option("--dump-textures", "dump_textures", type=click.Path(file_okay=False, path_type=Path),
+              help="Dump full-resolution game textures and mirage-textures.json into this folder instead of opening the browser.")
+@click.option("--format", "dump_format", type=click.Choice(["png", "dds"], case_sensitive=False),
+              default="png", show_default=True, help="Output image format for --dump-textures.")
+@click.option("--include-lightmaps", is_flag=True, help="Also dump LightMapTexture2D and ShadowMapTexture2D.")
+@click.option("--include-cubemaps", is_flag=True, help="Also include/tag TextureCube face textures.")
+@click.option("--filter", "dump_filter", type=str, default=None,
+              help="Only dump textures whose object path contains this substring (case-insensitive).")
+@click.option("--overwrite", is_flag=True, help="Overwrite existing image files during --dump-textures.")
 @verbose_option
 @click.pass_context
-def assets(ctx: click.Context, config: str, query: str | None, rebuild: bool, verbose: bool) -> None:
+def assets(ctx: click.Context, config: str, query: str | None, rebuild: bool,
+           dump_textures: Path | None, dump_format: str, include_lightmaps: bool,
+           include_cubemaps: bool, dump_filter: str | None, overwrite: bool, verbose: bool) -> None:
     """Browse the game's textures, sounds, meshes, animations and materials in a window, with their details.
 
     The catalog is built once by mirage_assets (a few minutes) into build/asset-catalog.sqlite; previews (a texture's
     image, a sound) are made when an asset is picked, into build/asset-previews. QUERY fills the search. Export CSV
     saves all matches for the current search and filters.
+
+    With --dump-textures OUT_DIR, exports full-resolution textures and a mirage-textures.json manifest directly without
+    opening the browser.
     """
     game = _find_game_dir()
     cooked = game.parent / "TdGame" / "CookedPC" if game else None
@@ -1094,6 +1108,22 @@ def assets(ctx: click.Context, config: str, query: str | None, rebuild: bool, ve
     tool = _artifact(config, "bin/mirage_assets.exe")
     source = ROOT / "tools" / "sdkgen" / "assets.cpp"
     tool_stale = not tool.exists() or (source.is_file() and source.stat().st_mtime_ns > tool.stat().st_mtime_ns)
+    if dump_textures is not None:
+        if tool_stale:
+            _enable_parts(ctx, config, ["sdkgen"], verbose)
+            if _build(ctx, config, ("mirage_assets",), verbose=verbose).returncode != 0:
+                ctx.exit(1)
+        cmd = [str(tool), "dump-textures", str(cooked), str(dump_textures), "--format", dump_format.lower()]
+        if include_lightmaps:
+            cmd.append("--include-lightmaps")
+        if include_cubemaps:
+            cmd.append("--include-cubemaps")
+        if dump_filter:
+            cmd.extend(["--filter", dump_filter])
+        if overwrite:
+            cmd.append("--overwrite")
+        console.rule(f"Dumping textures from {cooked} to {dump_textures}")
+        ctx.exit(subprocess.run(cmd).returncode)
     if rebuild or not ASSET_DB.exists() or tool_stale:
         _enable_parts(ctx, config, ["sdkgen"], verbose)
         if _build(ctx, config, ("mirage_assets",), verbose=verbose).returncode != 0:
