@@ -23,6 +23,7 @@ endif()
 if(TARGET UnrealLib::UnrealLib)
   target_sources(mirage_bench PRIVATE bench_textures.cpp
           ${CMAKE_SOURCE_DIR}/loader/src/runtime/content/texture_files.cpp
+          ${CMAKE_SOURCE_DIR}/loader/src/runtime/content/resource_pack.cpp
           ${CMAKE_SOURCE_DIR}/loader/src/runtime/content/stb_impl.cpp)
   target_compile_definitions(mirage_bench PRIVATE _CRT_SECURE_NO_WARNINGS)
   target_link_libraries(mirage_bench PRIVATE UnrealLib::UnrealLib stb_headers)

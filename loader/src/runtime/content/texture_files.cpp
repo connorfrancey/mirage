@@ -714,7 +714,7 @@ namespace mirage::textures
                 {
                     const packs::TextureEntry& entry = *it->second->pack.entry;
                     if (entry.mips.empty()) throw Fail("pack texture has no mips");
-                    if (entry.firstInlineMip > entry.mips.size())
+                    if (entry.firstInlineMip >= entry.mips.size())
                         throw Fail("pack texture firstInlineMip exceeds mip count");
                     const Assets::Texture2D tex = Assets::read_texture2d(linker, ObjectRef{&pkg, idx});
                     ObjectProperties op = linker.read_properties(ObjectRef{&pkg, idx});

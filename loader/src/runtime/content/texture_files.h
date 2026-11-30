@@ -129,8 +129,10 @@ namespace mirage::textures
         std::vector<std::string> problems; // Replacements that couldn't be used, and why
     };
 
-    // `package` with every replacement it holds a copy of rewritten (textures: NeverStream, all mips inline, sizes and
-    // format from the image; meshes: the converted model; sound waves: the Ogg Vorbis stream and its metadata).
+    // `package` with every replacement it holds a copy of rewritten (file-based textures: NeverStream, all mips inline,
+    // sizes and format from the image; resource-pack textures: stream external mips via TextureFileCacheName and inline
+    // tail mips when streamable, otherwise NeverStream with all mips inline; meshes: the converted model; sound waves:
+    // the Ogg Vorbis stream and its metadata).
     // `compress`: LZO like the original (slow: seconds per map), else uncompressed (the engine reads both; the game's
     // own storage packages are uncompressed).
     /// @brief Build an in-memory package overlay with matching exports replaced.
