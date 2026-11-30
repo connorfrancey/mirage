@@ -46,3 +46,20 @@ if(MSVC)
   target_compile_options(mirage_assets PRIVATE /W4 /utf-8)
 endif()
 set_target_properties(mirage_assets PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+
+# mirage_respack: offline resource pack (.mrp / .mrpd) builder, inspector, and verifier (`mirage pack ...`)
+# Named mirage_respack to avoid colliding with archive/CMakeLists.txt's existing mirage_pack (MPAF) target.
+add_executable(mirage_respack
+        pack.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/runtime/content/resource_pack.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/runtime/content/texture_files.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/runtime/content/model_files.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/runtime/content/stb_impl.cpp)
+target_include_directories(mirage_respack PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/loader/src)
+target_compile_definitions(mirage_respack PRIVATE _CRT_SECURE_NO_WARNINGS)
+target_link_libraries(mirage_respack PRIVATE UnrealLib::UnrealLib stb_headers glaze::glaze)
+target_compile_features(mirage_respack PRIVATE cxx_std_20)
+if(MSVC)
+  target_compile_options(mirage_respack PRIVATE /W4 /utf-8)
+endif()
+set_target_properties(mirage_respack PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)

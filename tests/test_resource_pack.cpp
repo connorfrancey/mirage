@@ -1,6 +1,8 @@
+#include "pack_scan.h"
 #include "runtime/content/resource_pack.h"
 #include "runtime/content/texture_files.h"
 
+#include <UnrealLib/Assets/Image.hpp>
 #include <UnrealLib/Assets/Texture.hpp>
 
 #include <gtest/gtest.h>
@@ -378,4 +380,132 @@ TEST(ResourcePack, ReaderSkipsUnknownResourceKind)
 	EXPECT_EQ(entry->height, 32u);
 	ASSERT_EQ(entry->mips.size(), tex.mips.size());
 	EXPECT_EQ(reader.ReadMip(entry->mips[0]), tex.mips[0].data);
+}
+
+namespace
+{
+	void WriteSolidPng(const fs::path& file, std::uint32_t w, std::uint32_t h, std::uint8_t alpha,
+	                   bool singleTransparentPixel = false)
+	{
+		fs::create_directories(file.parent_path());
+		auto img = UnrealLib::Assets::Image::create(w, h);
+		for (std::uint32_t y = 0; y < h; ++y) {
+			for (std::uint32_t x = 0; x < w; ++x) {
+				std::uint8_t* p = img.at(x, y);
+				p[0] = static_cast<std::uint8_t>((x * 5) & 0xFF);
+				p[1] = static_cast<std::uint8_t>((y * 7) & 0xFF);
+				p[2] = 180;
+				p[3] = alpha;
+			}
+		}
+		if (singleTransparentPixel && w > 0 && h > 0) {
+			img.at(w / 2, h / 2)[3] = 128;
+		}
+		img.save_png(file);
+	}
+}
+
+TEST(ResourcePack, PackScanNestedAndFlat)
+{
+	TempDir tmpNested("scan_nested");
+	TempDir tmpFlat("scan_flat");
+
+	const fs::path nestedFile = tmpNested.path / "Pkg" / "Grp" / "Tex.png";
+	const fs::path flatFile = tmpFlat.path / "Pkg.Grp.Tex.png";
+	WriteSolidPng(nestedFile, 16, 16, 255);
+	WriteSolidPng(flatFile, 16, 16, 255);
+
+	// Also drop a non-image file (e.g. manifest) to confirm it is ignored by scanning
+	{
+		std::ofstream mf(tmpNested.path / "mirage-textures.json");
+		mf << "{}";
+	}
+
+	const auto nestedItems = mirage::pack_tool::ScanTextureDirectory(tmpNested.path);
+	ASSERT_EQ(nestedItems.size(), 1u);
+	EXPECT_EQ(nestedItems[0].objectPath, "pkg.grp.tex");
+	EXPECT_FALSE(nestedItems[0].isDds);
+
+	const auto flatItems = mirage::pack_tool::ScanTextureDirectory(tmpFlat.path);
+	ASSERT_EQ(flatItems.size(), 1u);
+	EXPECT_EQ(flatItems[0].objectPath, "pkg.grp.tex");
+	EXPECT_FALSE(flatItems[0].isDds);
+}
+
+TEST(ResourcePack, PackScanRejectsDuplicates)
+{
+	TempDir tmp("scan_dup");
+	const fs::path nestedFile = tmp.path / "Pkg" / "Grp" / "Tex.png";
+	const fs::path flatFile = tmp.path / "Pkg.Grp.Tex.dds";
+	WriteSolidPng(nestedFile, 16, 16, 255);
+	{
+		std::ofstream f(flatFile, std::ios::binary);
+		f << "DDS ";
+	}
+
+	try {
+		(void)mirage::pack_tool::ScanTextureDirectory(tmp.path);
+		FAIL() << "Expected duplicate object path to throw";
+	} catch (const std::runtime_error& ex) {
+		const std::string msg = ex.what();
+		EXPECT_NE(msg.find("pkg.grp.tex"), std::string::npos) << msg;
+		EXPECT_NE(msg.find("Tex.png"), std::string::npos) << msg;
+		EXPECT_NE(msg.find("Pkg.Grp.Tex.dds"), std::string::npos) << msg;
+	}
+}
+
+TEST(ResourcePack, PackPrepareMaxSizeAndAutoAlpha)
+{
+	TempDir tmp("prepare");
+
+	// 1. Non-PoT PNG (300x150) resamples to PoT (256x128)
+	const fs::path nonPot = tmp.path / "nonpot.png";
+	WriteSolidPng(nonPot, 300, 150, 255);
+	{
+		mirage::pack_tool::PrepareOptions opt;
+		opt.targetFormat = PixelFormat::DXT1;
+		opt.maxSize = 0;
+		opt.autoAlpha = true;
+		const Encoded enc = mirage::pack_tool::PrepareTextureImage(nonPot, opt);
+		ASSERT_FALSE(enc.mips.empty());
+		EXPECT_EQ(enc.mips.front().width, 256);
+		EXPECT_EQ(enc.mips.front().height, 128);
+		EXPECT_EQ(enc.format, PixelFormat::DXT1);
+	}
+
+	// 2. --max-size 128 clamps a 512x512 PNG down to 128x128
+	const fs::path large = tmp.path / "large.png";
+	WriteSolidPng(large, 512, 512, 255);
+	{
+		mirage::pack_tool::PrepareOptions opt;
+		opt.targetFormat = PixelFormat::DXT1;
+		opt.maxSize = 128;
+		opt.autoAlpha = true;
+		const Encoded enc = mirage::pack_tool::PrepareTextureImage(large, opt);
+		ASSERT_FALSE(enc.mips.empty());
+		EXPECT_EQ(enc.mips.front().width, 128);
+		EXPECT_EQ(enc.mips.front().height, 128);
+		EXPECT_EQ(enc.format, PixelFormat::DXT1);
+	}
+
+	// 3. --auto-alpha upgrades DXT1 -> DXT5 when any pixel has alpha < 255,
+	//    keeps DXT1 when opaque, and keeps DXT1 when autoAlpha == false
+	const fs::path opaque = tmp.path / "opaque.png";
+	const fs::path withAlpha = tmp.path / "with_alpha.png";
+	WriteSolidPng(opaque, 32, 32, 255, false);
+	WriteSolidPng(withAlpha, 32, 32, 255, true);
+	{
+		mirage::pack_tool::PrepareOptions opt;
+		opt.targetFormat = PixelFormat::DXT1;
+		opt.autoAlpha = true;
+		const Encoded encOpaque = mirage::pack_tool::PrepareTextureImage(opaque, opt);
+		EXPECT_EQ(encOpaque.format, PixelFormat::DXT1);
+
+		const Encoded encAlpha = mirage::pack_tool::PrepareTextureImage(withAlpha, opt);
+		EXPECT_EQ(encAlpha.format, PixelFormat::DXT5);
+
+		opt.autoAlpha = false;
+		const Encoded encNoAuto = mirage::pack_tool::PrepareTextureImage(withAlpha, opt);
+		EXPECT_EQ(encNoAuto.format, PixelFormat::DXT1);
+	}
 }
