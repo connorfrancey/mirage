@@ -28,6 +28,8 @@
 #include "runtime/content/model_files.h"
 #include "runtime/content/models.h"
 #include "runtime/options_menu.h"
+#include "runtime/content/resource_pack.h"
+#include "runtime/content/resource_packs.h"
 #include "runtime/content/texture_overlays.h"
 #include "core/cache/cache_evict.h"
 #include "core/cache/cache_sched.h"
@@ -5866,6 +5868,97 @@ namespace selftest
             End(s);
         }
 
+        // Resource packs: a streamed .mrp holding a 512x512 DXT1 T_Roof_02_N (the original is 2048x2048) is registered as
+        // a mod's pack and taken away again. This proves the loader side without a level reload: the pack is indexed and
+        // found in packages, its shard's virtual .tfc is redirected while it is on and not after, and the user's own
+        // resource-packs.json is never written (the self-test turns auto-save off). That the engine then streams the
+        // large mips from the shard takes a package opened after the pack went on (a restart): not covered here.
+        void TestMirageResourcePacks()
+        {
+            Step &s = Begin("Mirage resource packs");
+            Probe p(s);
+            namespace fs = std::filesystem;
+            constexpr const char *kPath = "m_rooftops.textures.t_roof_02_n";
+            constexpr const char *kMod = "selftest-respack";
+            const fs::path dir = paths::Dir() / "cache" / kMod;
+            std::error_code ec;
+            fs::remove_all(dir, ec);
+            fs::create_directories(dir, ec);
+            const fs::path mrp = dir / "selftest.mrp";
+            const auto cleanup = [&] { fs::remove_all(dir, ec); };
+
+            fs::path tfc;
+            try
+            {
+                std::vector<std::uint8_t> rgba(512 * 512 * 4);
+                for (int y = 0; y < 512; ++y)
+                    for (int x = 0; x < 512; ++x)
+                    {
+                        std::uint8_t *px = &rgba[(static_cast<std::size_t>(y) * 512 + x) * 4];
+                        px[0] = static_cast<std::uint8_t>(x / 2);
+                        px[1] = static_cast<std::uint8_t>(y / 2);
+                        px[2] = 128;
+                        px[3] = 255;
+                    }
+                const auto encoded = mirage::textures::EncodeChain(rgba.data(), 512, 512,
+                                                                   UnrealLib::Assets::PixelFormat::DXT1);
+                mirage::packs::PackMetadata meta;
+                meta.id = kMod;
+                meta.name = "Self-test pack";
+                mirage::packs::PackWriter writer(mrp, meta);
+                writer.AddTexture(kPath, encoded);
+                writer.Finish();
+                tfc = mirage::packages::CookedDir() /
+                      (mirage::packs::PackReader::Open(mrp).VirtualTfcName(0) + ".tfc");
+            } catch (const std::exception &ex)
+            {
+                p.Problem(std::string("the test pack couldn't be built: ") + ex.what());
+                cleanup();
+                p.Check(1, true);
+                End(s);
+                return;
+            }
+
+            mirage::textures::WaitIdle(120.0);
+            const int before = mirage::textures::GetStatus().textures;
+            if (mirage::files::Redirects(tfc)) p.Problem("before: the pack's shard is already redirected");
+
+            mirage::resource_packs::RegisterModPacks(kMod, {mrp});
+            if (!mirage::textures::WaitIdle(120.0)) p.Problem("on: the replacement index took more than 2 minutes");
+            const auto st = mirage::textures::GetStatus();
+            for (const auto &problem: st.problems) p.Problem(problem);
+            if (st.textures != before + 1) p.Problem(
+                "on: the pack's texture isn't found in a package (" + std::to_string(before) + " -> " +
+                std::to_string(st.textures) + " replacements)");
+            const auto packs = mirage::resource_packs::List();
+            const auto found = std::find_if(packs.begin(), packs.end(), [&](const auto &pk) { return pk.modId == kMod; });
+            if (found == packs.end()) p.Problem("on: the pack isn't listed");
+            else
+            {
+                if (found->textureCount != 1) p.Problem("on: listed with " + std::to_string(found->textureCount) + " textures");
+                if (!found->error.empty()) p.Problem("on: listed with an error: " + found->error);
+                if (!found->enabled) p.Problem("on: listed as not enabled");
+            }
+            if (!mirage::files::Redirects(tfc)) p.Problem("on: the pack's shard (" + tfc.filename().string() +
+                                                          ") isn't redirected");
+            s.notes.push_back("on: " + std::to_string(st.textures) + " replacements, shard " + tfc.filename().string() +
+                              " redirected");
+
+            mirage::resource_packs::UnregisterModPacks(kMod);
+            if (!mirage::textures::WaitIdle(120.0)) p.Problem("off: the replacement index took more than 2 minutes");
+            if (mirage::files::Redirects(tfc)) p.Problem("off: the pack's shard is still redirected");
+            const auto after = mirage::resource_packs::List();
+            if (std::any_of(after.begin(), after.end(), [&](const auto &pk) { return pk.modId == kMod; }))
+                p.Problem("off: the pack is still listed");
+            if (mirage::textures::GetStatus().textures != before) p.Problem(
+                "off: " + std::to_string(mirage::textures::GetStatus().textures) + " replacements, not " +
+                std::to_string(before));
+
+            cleanup();
+            p.Check(1, true);
+            End(s);
+        }
+
         // Mirage step 8: a script patch from a Lua mod (examples/mods/higher-jumps). On, TdMove_Jump.StartMove's bytecode
         // multiplies the jump's upward speed by 1.5: a standing jump goes about 2.25 times as high, with no native detour.
         // Off, the function's own bytecode is back and the jump is as before.
@@ -11156,6 +11249,7 @@ defaultproperties
                 {"Mirage C# mods", &TestCSharpMods, false},
                 {"Mirage content", &TestMirageContent, false},
                 {"Mirage textures", &TestMirageTextures, false},
+                {"Mirage resource packs", &TestMirageResourcePacks, false},
                 {"Mirage script patch", &TestMirageScriptPatch, true},
                 {"Mirage script injection", &TestScriptInjection, false},
                 {"Mirage script injection (Lua)", &TestScriptInjectionMods, true},
