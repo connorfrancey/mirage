@@ -1,275 +1,135 @@
-#include "include/mirage/mums.h"
+#include <mirage/mums.h>
+
+#include "detail.h"
+
+#include <lz4frame.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
-#include <fstream>
-#include <sstream>
-#include <vector>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <string_view>
 
 namespace mirage::mums
 {
-	/// C++ LZ4 implementation using the library functions
-	struct Lz4Helper
+	namespace
 	{
-		Lz4Helper() : compressedSize_(0), uncompressedSize_(0) {}
-		
-		bool Compress(const std::span<const std::byte> input, 
-			std::vector<std::byte>& output);
-		void Decompress(const std::span<const std::byte> input,
-			std::vector<std::byte>& output);
-		void DecompressTo(std::ostream& os, const std::span<const std::byte> input);
-		void WriteHeader(std::span<std::byte> header);
-		void WriteFooter(std::span<std::byte> footer);
-		
-	private:
-		std::uint32_t compressedSize_;
-		std::uint32_t uncompressedSize_;
-	};
+		using mpaf::detail::Load;
+		using mpaf::detail::Save;
+		constexpr std::string_view HeaderMagic{"MUMS\0\0\0\0", 8};
+		constexpr std::string_view FooterMagic{"MUM5"};
+		constexpr std::uint32_t FrameMagic = 0x184d2204;
 
-	std::array<std::byte, HeaderSize> detail::EncodeHeader(const Header& header)
-	{
-		std::array<std::byte, HeaderSize> bytes{};
-		// Magic: "MUMS" at offset 0x00 (8 bytes)
-		std::memcpy(bytes.data(), "MUMS", 4);
-		bytes[4] = '\0'; bytes[5] = '\0'; // padding to make magic 6 bytes for alignment
-		
-		Save(std::span<std::byte>(bytes).subspan(6, 2), header.majorVersion);
-		Save(std::span<std::byte>(bytes).subspan(8, 2), header.minorVersion);
-		Save(std::span<std::byte>(bytes).subspan(10, 2), header.compression);
-		
-		return bytes;
-	}
-
-	void detail::DecodeHeader(std::span<const std::byte> data, Header& header)
-	{
-		header.majorVersion = Load<std::uint16_t>(data, 8);
-		header.minorVersion = Load<std::uint16_t>(data, 10);
-		header.compression = static_cast<std::uint8_t>(Load<std::uint16_t>(data, 12) & 0xff);
-		header.flags = Load<std::uint32_t>(data, 14);
-		header.compressedSize = Load<std::uint32_t>(data, 18);
-		header.uncompressedSize = Load<std::uint32_t>(data, 22);
-		header.footerSize = static_cast<std::uint32_t>(Load<std::uint16_t>(data, 30) & 0xffff);
-	}
-
-	void Header::Reset()
-	{
-		memset(this, 0, sizeof(*this));
-		majorVersion = MajorVersion;
-		minorVersion = MinorVersion;
-		compression = CompressionLZ4;
-		headerSize = 0;
-	}
-
-	std::string Header::ToString() const
-	{
-		return "Header{" + std::to_string(magic[0]) + "," +
-		           std::to_string(magic[1]) + "," +
-		           std::to_string(magic[2]) + "," +
-		           std::to_string(magic[3]) + "," +
-		           std::to_string(majorVersion) + ",v" + std::to_string(minorVersion) + "}";
-	}
-
-	void Crc32::Update(const std::span<const std::byte> data)
-	{
-		crc_ = 0xffffffff;
-		for (auto byte : data)
-			crc_ = crc_ ^ ((static_cast<std::uint32_t>(byte)) << 24);
-		crc_ = static_cast<std::uint32_t>((crc_ >> 8) ^ (crc_ >> 16) | 0x0102100c); // Simplified - need full xxhash or crc32 implementation
-		crc_ ^= 0xffffffff;
-	}
-
-	std::uint32_t Crc32::Finish() const noexcept
-	{
-		return crc_ ^ 0xffffffff;
-	}
-
-	Crc32::Crc32() : crc_(0) {}
-	
-} // namespace mirage::mums
-
-// Minimal LZ4 implementation for the envelope - using a simple byte copy wrapper for now
-namespace mirage::mums::detail
-{
-	struct Lz4Wrapper
-	{
-		Lz4Wrapper() = default;
-		
-		bool Compress(const std::span<const std::byte> input, 
-			std::vector<std::byte>& output)
+		void CheckLz4(std::size_t result)
 		{
-			// For MUMS v1, we'll use the lz4 library if available, or simple pass-through with a marker
-			return true; // placeholder - actual implementation needs lz4 API calls
+			if (LZ4F_isError(result))
+				throw std::runtime_error(std::string("MUMS LZ4: ") + LZ4F_getErrorName(result));
 		}
-		
-		void Decompress(const std::span<const std::byte> input,
-			std::vector<std::byte>& output)
+
+		bool Zero(std::span<const std::byte> bytes)
 		{
-			output = std::vector<std::byte>(input.begin(), input.end());
+			return std::ranges::all_of(bytes, [](std::byte value) { return value == std::byte{}; });
 		}
-	};
 
-	Lz4Wrapper GetLz4()
-	{
-		return Lz4Wrapper();
-	}
-	
-	bool VerifyMagic(std::span<const std::byte> data, std::string_view expected)
-	{
-		if (data.size() < expected.size()) return false;
-		for (std::size_t i = 0; i < expected.size(); ++i)
-			if (static_cast<unsigned char>(data[i]) != static_cast<unsigned char>(expected[i]))
-				return false;
-		return true;
-	}
-}
-
-// Actual implementation of the encoder and decoder
-namespace mirage::mums
-{
-	std::vector<std::byte> Encoder::Encode(const std::span<const std::byte> mupafPayload) const
-	{
-		std::vector<std::byte> header(HeaderSize);
-		detail::EncodeHeader(header, Header{});
-		
-		std::vector<std::byte> compressed;
-		compressed.resize(mupafPayload.size() + 64 * 1024 + 32); // generous allocation
-		auto& lz4 = detail::GetLz4();
-		lz4.Compress(mupafPayload, compressed);
-		
-		std::vector<std::byte> package;
-		package.insert(package.end(), header.begin(), header.end());
-		package.insert(package.end(), compressed.begin(), compressed.end());
-		if (footerSize_ > 0)
+		std::uint32_t Crc(std::span<const std::byte> bytes)
 		{
-			std::array<std::byte, FooterSize> footer{};
-			detail::Crc32 crc;
-			crc.Update(mupafPayload);
-			// Build footer - this needs proper API calls to LZ4 and CRC libraries
-		}
-		
-		return package;
-	}
-
-	Decoder Decoder::Open(const std::span<const std::byte> mumsBytes)
-	{
-		if (mumsBytes.size() < HeaderSize)
-			throw Error("MUMS payload too small: header missing");
-		
-		detail::DecodeHeader(mumsBytes, decoder_.header_);
-		
-		const auto header = decoder_.header_;
-		const auto compressedStart = HeaderSize;
-		const auto compressedEnd = compressedStart + header.compressedSize;
-		
-		if (compressedEnd > mumsBytes.size())
-			throw Error("Compressed size exceeds payload");
-		
-		std::vector<std::byte> decompressed;
-		decoder_.mupafPayload_.reserve(header.uncompressedSize);
-		
-		auto& lz4 = detail::GetLz4();
-		lz4.Decompress(mumsBytes.subspan(compressedStart, compressedEnd), 
-			decompressed);
-		
-		if (static_cast<std::uint32_t>(decompressed.size()) != header.uncompressedSize)
-			throw Error("Decompressed size mismatch");
-		
-		decoder_.mupafPayload_ = std::move(decompressed);
-		
-		return Decoder{.header_ = decoder_.header_, .mupafPayload_ = decoder_.mupafPayload_};
-	}
-
-	void Decoder::Verify() const
-	{
-		if (!ValidMagic(header_.magic)) return; // placeholder check
-		
-		const auto& payload = mupafPayload_;
-		const auto& h = header_;
-		
-		// If footer present, verify CRC-32
-		if (h.footerSize > 0 && static_cast<std::size_t>(mupafPayload_.size() + FooterSize) <= Payload().size())
-		{
-			// Skip verification for now - requires actual CRC implementation and footer reading
+			return ~mpaf::detail::UpdateCrc(0xffffffffu, bytes);
 		}
 	}
 
-	std::span<const std::byte> Decoder::GetPayload() const noexcept
+	std::vector<std::byte> Encode(std::span<const std::byte> payload, bool withFooter)
 	{
-		return mupafPayload_;
+		if (payload.empty() || payload.size() > MaxPayloadSize)
+			throw std::runtime_error("MUMS payload size is outside the supported range");
+
+		LZ4F_preferences_t preferences{};
+		preferences.frameInfo.blockMode = LZ4F_blockIndependent;
+		preferences.frameInfo.contentSize = payload.size();
+		const auto frameBound = LZ4F_compressFrameBound(payload.size(), &preferences);
+		CheckLz4(frameBound);
+		const auto footerSize = withFooter ? FooterSize : 0;
+		std::vector<std::byte> envelope(HeaderSize + frameBound + footerSize);
+		const auto frameSize = LZ4F_compressFrame(envelope.data() + HeaderSize, frameBound,
+												 payload.data(), payload.size(), &preferences);
+		CheckLz4(frameSize);
+		envelope.resize(HeaderSize + frameSize + footerSize);
+
+		std::span<std::byte> bytes(envelope);
+		std::memcpy(bytes.data(), HeaderMagic.data(), HeaderMagic.size());
+		Save<std::uint16_t>(bytes, 0x08, 1);
+		Save<std::uint16_t>(bytes, 0x0c, 1);
+		Save<std::uint32_t>(bytes, 0x18, static_cast<std::uint32_t>(frameSize));
+		Save<std::uint32_t>(bytes, 0x1c, static_cast<std::uint32_t>(payload.size()));
+		Save<std::uint32_t>(bytes, 0x24, static_cast<std::uint32_t>(footerSize));
+		if (withFooter) {
+			const auto footer = bytes.last(FooterSize);
+			std::memcpy(footer.data(), FooterMagic.data(), FooterMagic.size());
+			Save<std::uint16_t>(footer, 0x06, 1);
+			Save<std::uint32_t>(footer, 0x08, Crc(payload));
+		}
+		return envelope;
 	}
 
-	void Decoder::Export(std::ostream& output) const
+	std::vector<std::byte> Decode(std::span<const std::byte> envelope)
 	{
-		output.write(reinterpret_cast<const char*>(mupafPayload_.data()), 
-			static_cast<std::streamsize>(mupafPayload_.size()));
-	}
+		if (envelope.size() < HeaderSize || envelope.size() > MaxEnvelopeSize ||
+			std::memcmp(envelope.data(), HeaderMagic.data(), HeaderMagic.size()) != 0)
+			throw std::runtime_error("Invalid MUMS header");
+		if (Load<std::uint16_t>(envelope, 0x08) != 1 || Load<std::uint16_t>(envelope, 0x0a) != 0 ||
+			Load<std::uint16_t>(envelope, 0x0c) != 1)
+			throw std::runtime_error("Unsupported MUMS version or compression");
+		if (!Zero(envelope.subspan(0x0e, 10)) || !Zero(envelope.subspan(0x20, 4)) ||
+			!Zero(envelope.subspan(0x28, HeaderSize - 0x28)))
+			throw std::runtime_error("Nonzero reserved MUMS header bytes");
 
-	Decoder::Decoder() = default;
+		const auto frameSize = Load<std::uint32_t>(envelope, 0x18);
+		const auto payloadSize = Load<std::uint32_t>(envelope, 0x1c);
+		const auto footerSize = Load<std::uint32_t>(envelope, 0x24);
+		if ((footerSize != 0 && footerSize != FooterSize) || footerSize > envelope.size() - HeaderSize ||
+			frameSize != envelope.size() - HeaderSize - footerSize || frameSize < 7 ||
+			payloadSize == 0 || payloadSize > MaxPayloadSize)
+			throw std::runtime_error("Invalid MUMS section sizes");
+		const auto footer = envelope.last(footerSize);
+		if (!footer.empty() && (std::memcmp(footer.data(), FooterMagic.data(), FooterMagic.size()) != 0 ||
+			!Zero(footer.subspan(4, 2)) || Load<std::uint16_t>(footer, 6) != 1 || !Zero(footer.subspan(12))))
+			throw std::runtime_error("Invalid MUMS footer");
 
-	namespace detail
-	{
-		std::array<std::byte, HeaderSize> EncodeHeader(const Header& header)
-		{
-			std::array<std::byte, HeaderSize> bytes{};
-			
-			// Magic "MUMS" at offset 0 (4 bytes), followed by padding to make it 6 bytes total? 
-			// Actually spec says 8 bytes for magic field. Let's follow the layout:
-			// 0x00-0x03: "MUMS" (4 bytes)
-			// The spec shows 8 bytes but only describes 4... let me fix this.
-			
-			// Per MUMS_SPEC.md:
-			// Offset 0x00, Size 8: magic = ASCII "MUMS" with hex padding? 
-			// Actually the spec table says 8 bytes for magic field but only shows 4-char string.
-			// Let's assume "MUMS\0\0" to fill 6 bytes or just "MUMS" and interpret as-is.
-			
-			// Based on MPAF_SPEC.md, magic is exactly 8 bytes: "MIRAGEAR"
-			// So MUMS magic should be 8 bytes too. Let's use "MUMS" + null padding or extended marker.
-			
-			std::memcpy(bytes.data(), "MUMS", 4);
-			// Pad with zeros or keep as-is per spec interpretation
-			
-			Save(std::span<std::byte>(bytes).subspan(8, 2), header.majorVersion);
-			Save(std::span<std::byte>(bytes).subspan(10, 2), header.minorVersion);
-			Save(std::span<std::byte>(bytes).subspan(12, 2), header.compression);
-			
-			return bytes;
-		}
-		
-		void DecodeHeader(std::span<const std::byte> data, Header& header)
-		{
-			header.majorVersion = Load<std::uint16_t>(data, 8);
-			header.minorVersion = Load<std::uint16_t>(data, 10);
-			header.compression = static_cast<std::uint8_t>(Load<std::uint16_t>(data, 12) & 0xff);
-		}
+		const auto frame = envelope.subspan(HeaderSize, frameSize);
+		if (Load<std::uint32_t>(frame, 0) != FrameMagic)
+			throw std::runtime_error("MUMS requires a standard LZ4 frame");
+		if ((std::to_integer<unsigned>(frame[4]) & 1u) != 0)
+			throw std::runtime_error("MUMS LZ4 frames cannot use a dictionary");
+		LZ4F_dctx* raw = nullptr;
+		const auto result = LZ4F_createDecompressionContext(&raw, LZ4F_VERSION);
+		const std::unique_ptr<LZ4F_dctx, decltype(&LZ4F_freeDecompressionContext)> context(
+			raw, &LZ4F_freeDecompressionContext);
+		CheckLz4(result);
 
-		bool ValidMagic(std::span<const std::byte> data, std::string_view magic)
-		{
-			return data.size() >= magic.size() && 
-				std::equal(data.begin(), data.begin() + magic.size(), magic.begin());
-		}
+		LZ4F_frameInfo_t info{};
+		std::size_t read = frame.size();
+		CheckLz4(LZ4F_getFrameInfo(context.get(), &info, frame.data(), &read));
+		if (info.contentSize && info.contentSize != payloadSize)
+			throw std::runtime_error("MUMS LZ4 content size is invalid");
 
-		std::uint64_t Add(std::uint64_t left, std::uint64_t right, std::uint64_t limit, ErrorCode code)
-		{
-			const auto result = left + right;
-			if (result < left || result > limit)
-				throw Error("Size addition overflow");
-			return result;
+		std::vector<std::byte> payload(payloadSize);
+		std::size_t written = 0;
+		for (;;) {
+			auto input = frame.size() - read;
+			auto output = payload.size() - written;
+			const auto more = LZ4F_decompress(context.get(), payload.data() + written, &output,
+											 frame.data() + read, &input, nullptr);
+			CheckLz4(more);
+			read += input;
+			written += output;
+			if (!more) break;
+			if (!input && !output) throw std::runtime_error("Incomplete or oversized MUMS LZ4 frame");
 		}
-
-		template<typename UInt>
-		UInt Load(std::span<const std::byte> bytes, std::size_t offset) noexcept
-		{
-			std::uint64_t value = 0;
-			for (std::size_t i = 0; i < sizeof(UInt); ++i)
-				value |= static_cast<std::uint64_t>(bytes[offset + i]) << (8 * i);
-			return static_cast<UInt>(value);
-		}
-
-		template<typename UInt>
-		void Save(std::span<std::byte> bytes, std::size_t offset, UInt value) noexcept
-		{
-			for (std::size_t i = 0; i < sizeof(UInt); ++i)
-				bytes[offset + i] = static_cast<std::byte>(static_cast<std::uint64_t>(value) >> (8 * i) & 0xff);
-		}
+		if (read != frame.size() || written != payload.size())
+			throw std::runtime_error("MUMS LZ4 frame length mismatch");
+		if (!footer.empty() && Crc(payload) != Load<std::uint32_t>(footer, 8))
+			throw std::runtime_error("MUMS payload CRC-32 mismatch");
+		return payload;
 	}
 }

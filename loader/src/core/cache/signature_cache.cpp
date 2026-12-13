@@ -3,6 +3,8 @@
 
 #include "util/glz_compat.h"
 
+#include "util/glz_compat.h"
+
 #include <Windows.h>
 #include <spdlog/spdlog.h>
 

@@ -101,6 +101,7 @@ set(IMGUI_FLAMEGRAPH_GIT_COMMIT aae0bd9665d1379c511d0b8a64d3752301a327a2)
 # ==============================================================================
 
 set(UNORDERED_DENSE_VERSION v5.3.3)
+set(ATOMICQUEUE_VERSION     v1.9.4)
 
 # ==============================================================================
 # Reflection / Type Utilities
