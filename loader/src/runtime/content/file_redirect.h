@@ -32,6 +32,10 @@ namespace mirage::files
     void Set(const std::map<std::filesystem::path, std::filesystem::path>& copies,
              const std::set<std::filesystem::path>& onDemand, Builder build);
 
+    // Virtual file redirects (e.g. CookedPC\MirageRP_*.tfc -> .mrpd shard on disk). Paths are compared as full,
+    // case-insensitive paths. Unlike package overlays, absent virtual paths are never frozen into the session table.
+    void SetVirtualFiles(const std::map<std::filesystem::path, std::filesystem::path>& virtualFiles);
+
     // A new table is on its way (a mod's content is being worked out on a worker): while pending, a package the game
     // hasn't opened yet waits for it (at most 20 s) before its file is decided, so a level that loads right after a mod
     // switches on gets the mod's copies, not the originals for the rest of the session. Any thread.

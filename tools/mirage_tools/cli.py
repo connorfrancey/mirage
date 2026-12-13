@@ -1101,14 +1101,28 @@ ASSET_DB = ROOT / "build" / "asset-catalog.sqlite"
 @config_option
 @click.argument("query", required=False)
 @click.option("--rebuild", is_flag=True, help="Read the game's assets again (after a game update).")
+@click.option("--dump-textures", "dump_textures", type=click.Path(file_okay=False, path_type=Path),
+              help="Dump full-resolution game textures and mirage-textures.json into this folder instead of opening the browser.")
+@click.option("--format", "dump_format", type=click.Choice(["png", "dds"], case_sensitive=False),
+              default="png", show_default=True, help="Output image format for --dump-textures.")
+@click.option("--include-lightmaps", is_flag=True, help="Also dump LightMapTexture2D and ShadowMapTexture2D.")
+@click.option("--include-cubemaps", is_flag=True, help="Also include/tag TextureCube face textures.")
+@click.option("--filter", "dump_filter", type=str, default=None,
+              help="Only dump textures whose object path contains this substring (case-insensitive).")
+@click.option("--overwrite", is_flag=True, help="Overwrite existing image files during --dump-textures.")
 @verbose_option
 @click.pass_context
-def assets(ctx: click.Context, config: str, query: str | None, rebuild: bool, verbose: bool) -> None:
+def assets(ctx: click.Context, config: str, query: str | None, rebuild: bool,
+           dump_textures: Path | None, dump_format: str, include_lightmaps: bool,
+           include_cubemaps: bool, dump_filter: str | None, overwrite: bool, verbose: bool) -> None:
     """Browse the game's textures, sounds, meshes, animations and materials in a window, with their details.
 
     The catalog is built once by mirage_assets (a few minutes) into build/asset-catalog.sqlite; previews (a texture's
     image, a sound) are made when an asset is picked, into build/asset-previews. QUERY fills the search. Export CSV
     saves all matches for the current search and filters.
+
+    With --dump-textures OUT_DIR, exports full-resolution textures and a mirage-textures.json manifest directly without
+    opening the browser.
     """
     game = _find_game_dir()
     cooked = game.parent / "TdGame" / "CookedPC" if game else None
@@ -1118,6 +1132,22 @@ def assets(ctx: click.Context, config: str, query: str | None, rebuild: bool, ve
     tool = _artifact(config, "bin/mirage_assets.exe")
     source = ROOT / "tools" / "sdkgen" / "assets.cpp"
     tool_stale = not tool.exists() or (source.is_file() and source.stat().st_mtime_ns > tool.stat().st_mtime_ns)
+    if dump_textures is not None:
+        if tool_stale:
+            _enable_parts(ctx, config, ["sdkgen"], verbose)
+            if _build(ctx, config, ("mirage_assets",), verbose=verbose).returncode != 0:
+                ctx.exit(1)
+        cmd = [str(tool), "dump-textures", str(cooked), str(dump_textures), "--format", dump_format.lower()]
+        if include_lightmaps:
+            cmd.append("--include-lightmaps")
+        if include_cubemaps:
+            cmd.append("--include-cubemaps")
+        if dump_filter:
+            cmd.extend(["--filter", dump_filter])
+        if overwrite:
+            cmd.append("--overwrite")
+        console.rule(f"Dumping textures from {cooked} to {dump_textures}")
+        ctx.exit(subprocess.run(cmd).returncode)
     if rebuild or not ASSET_DB.exists() or tool_stale:
         _enable_parts(ctx, config, ["sdkgen"], verbose)
         if _build(ctx, config, ("mirage_assets",), verbose=verbose).returncode != 0:
@@ -1138,6 +1168,115 @@ def assets(ctx: click.Context, config: str, query: str | None, rebuild: bool, ve
         shutil.rmtree(ROOT / "build" / "asset-previews", ignore_errors=True)   # Made from the old catalog's packages
     from .asset_browser import run
     ctx.exit(run(ASSET_DB, tool, cooked, ROOT / "build" / "asset-previews", query))
+
+
+def _ensure_mirage_pack(ctx: click.Context, config: str, no_build: bool, verbose: bool) -> Path:
+    tool = _artifact(config, "bin/mirage_respack.exe")
+    sources = (
+        ROOT / "tools" / "sdkgen" / "pack.cpp",
+        ROOT / "tools" / "sdkgen" / "pack_scan.h",
+        ROOT / "loader" / "src" / "runtime" / "content" / "resource_pack.h",
+        ROOT / "loader" / "src" / "runtime" / "content" / "resource_pack.cpp",
+        ROOT / "loader" / "src" / "runtime" / "content" / "texture_files.h",
+        ROOT / "loader" / "src" / "runtime" / "content" / "texture_files.cpp",
+    )
+    tool_mtime = tool.stat().st_mtime_ns if tool.exists() else 0
+    tool_stale = (not tool.exists()) or any(s.is_file() and s.stat().st_mtime_ns > tool_mtime for s in sources)
+    if not no_build and tool_stale:
+        _enable_parts(ctx, config, ["sdkgen"], verbose)
+        if _build(ctx, config, ("mirage_respack",), verbose=verbose).returncode != 0:
+            ctx.exit(1)
+    if not tool.exists():
+        console.print(f"[red]{tool} not found[/]: build it first (without --no-build).")
+        ctx.exit(1)
+    return tool
+
+
+@cli.group("pack")
+def pack_group() -> None:
+    """Build, inspect, and verify compiled Mirage resource packs (.mrp / .mrpd)."""
+
+
+@pack_group.command("build")
+@config_option
+@click.argument("input_dir", type=click.Path(exists=True, file_okay=False, path_type=Path))
+@click.argument("output_mrp", type=click.Path(dir_okay=False, path_type=Path))
+@click.option("--id", "pack_id", type=str, default=None, help="Pack identifier (default: derived from output filename).")
+@click.option("--name", "pack_name", type=str, default=None, help="Display name for the resource pack.")
+@click.option("--author", type=str, default=None, help="Pack author.")
+@click.option("--pack-version", type=str, default=None, help="Pack version string (default: 1.0.0).")
+@click.option("--description", type=str, default=None, help="Pack description.")
+@click.option("--manifest", type=click.Path(exists=True, dir_okay=False, path_type=Path), default=None,
+              help="Path to mirage-textures.json (auto-detected in INPUT_DIR if omitted).")
+@click.option("--cooked", type=click.Path(exists=True, file_okay=False, path_type=Path), default=None,
+              help="Optional TdGame/CookedPC folder fallback for original pixel formats.")
+@click.option("--only-modified", is_flag=True, help="Skip files whose hash matches mirage-textures.json.")
+@click.option("--max-size", type=int, default=None, help="Cap maximum texture width/height (e.g. 2048 or 4096).")
+@click.option("--threads", type=int, default=None, help="Number of parallel encoder threads.")
+@click.option("--format-override", type=str, default=None,
+              help="Force pixel format (DXT1, DXT3, DXT5, A8R8G8B8, G8).")
+@click.option("--no-auto-alpha", is_flag=True, help="Disable automatic DXT1 -> DXT5 upgrade when alpha < 255.")
+@click.option("--no-build", is_flag=True, help="Run mirage_pack as it was last built.")
+@verbose_option
+@click.pass_context
+def pack_build(ctx: click.Context, config: str, input_dir: Path, output_mrp: Path,
+               pack_id: str | None, pack_name: str | None, author: str | None,
+               pack_version: str | None, description: str | None, manifest: Path | None,
+               cooked: Path | None, only_modified: bool, max_size: int | None,
+               threads: int | None, format_override: str | None, no_auto_alpha: bool,
+               no_build: bool, verbose: bool) -> None:
+    """Compile a folder of textures into a resource pack (.mrp + .mrpd shards)."""
+    tool = _ensure_mirage_pack(ctx, config, no_build, verbose)
+    cmd = [str(tool), "build", str(input_dir), str(output_mrp)]
+    if pack_id:
+        cmd.extend(["--id", pack_id])
+    if pack_name:
+        cmd.extend(["--name", pack_name])
+    if author:
+        cmd.extend(["--author", author])
+    if pack_version:
+        cmd.extend(["--pack-version", pack_version])
+    if description:
+        cmd.extend(["--description", description])
+    if manifest:
+        cmd.extend(["--manifest", str(manifest)])
+    if cooked:
+        cmd.extend(["--cooked", str(cooked)])
+    if only_modified:
+        cmd.append("--only-modified")
+    if max_size is not None:
+        cmd.extend(["--max-size", str(max_size)])
+    if threads is not None:
+        cmd.extend(["--threads", str(threads)])
+    if format_override:
+        cmd.extend(["--format-override", format_override])
+    if no_auto_alpha:
+        cmd.append("--no-auto-alpha")
+    ctx.exit(subprocess.run(cmd).returncode)
+
+
+@pack_group.command("inspect")
+@config_option
+@click.argument("pack_mrp", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.option("--no-build", is_flag=True, help="Run mirage_pack as it was last built.")
+@verbose_option
+@click.pass_context
+def pack_inspect(ctx: click.Context, config: str, pack_mrp: Path, no_build: bool, verbose: bool) -> None:
+    """Print metadata, shard layout, and format breakdown for a .mrp resource pack."""
+    tool = _ensure_mirage_pack(ctx, config, no_build, verbose)
+    ctx.exit(subprocess.run([str(tool), "inspect", str(pack_mrp)]).returncode)
+
+
+@pack_group.command("verify")
+@config_option
+@click.argument("pack_mrp", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.option("--no-build", is_flag=True, help="Run mirage_pack as it was last built.")
+@verbose_option
+@click.pass_context
+def pack_verify(ctx: click.Context, config: str, pack_mrp: Path, no_build: bool, verbose: bool) -> None:
+    """Validate header, shards, bounds, and mip sizes of a .mrp resource pack."""
+    tool = _ensure_mirage_pack(ctx, config, no_build, verbose)
+    ctx.exit(subprocess.run([str(tool), "verify", str(pack_mrp)]).returncode)
 
 
 def _remove_build_dir(config: str) -> None:

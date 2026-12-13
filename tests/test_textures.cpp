@@ -3,6 +3,7 @@
 // test_unreallib.cpp) and are skipped without them.
 
 #include "detect.h"
+#include "runtime/content/resource_pack.h"
 #include "runtime/content/texture_files.h"
 
 #include <UnrealLib/UnrealLib.hpp>
@@ -14,6 +15,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <set>
 
 namespace fs = std::filesystem;
@@ -325,4 +327,210 @@ TEST(SoundOverlays, ReplacesCookedWave)
 	EXPECT_TRUE(invalid.bytes.empty());
 	ASSERT_EQ(invalid.problems.size(), 1u);
 	EXPECT_NE(invalid.problems.front().find(".ogg"), std::string::npos);
+}
+
+namespace
+{
+	struct StreamableTarget
+	{
+		fs::path file;
+		std::string target;
+	};
+
+	StreamableTarget FindStreamableTexture(const fs::path& cooked)
+	{
+		std::vector<fs::path> maps;
+		for (const auto& e : fs::directory_iterator(cooked / "Maps" / "SP01")) maps.push_back(e.path());
+		std::sort(maps.begin(), maps.end(), [](const fs::path& a, const fs::path& b) { return fs::file_size(a) < fs::file_size(b); });
+		for (const fs::path& m : maps) {
+			Linker linker;
+			linker.add_search_path(cooked);
+			const Package& p = linker.load(m);
+			const std::string pkgPrefix = NormalizePath(m.stem().string()) + ".";
+			for (std::size_t i = 0; i < p.exports().size(); ++i) {
+				const ObjectIndex idx = ObjectIndex::from_export(i);
+				if (p.class_name(idx) != "Texture2D") continue;
+				const std::string t = NormalizePath(p.object_path(idx));
+				if (t.rfind(pkgPrefix, 0) == 0) continue;
+				const Assets::Texture2D tex = Assets::read_texture2d(linker, ObjectRef{&p, idx});
+				if (tex.properties.get_bool("NeverStream").value_or(false)) continue;
+				return {m, t};
+			}
+		}
+		return {};
+	}
+
+	struct TempDirGuard
+	{
+		fs::path dir;
+		explicit TempDirGuard(const char* name) : dir(fs::temp_directory_path() / name)
+		{
+			std::error_code ec;
+			fs::remove_all(dir, ec);
+			fs::create_directories(dir);
+		}
+		~TempDirGuard()
+		{
+			std::error_code ec;
+			fs::remove_all(dir, ec);
+		}
+	};
+
+	std::size_t FindExportByPath(const Package& pkg, const std::string& target)
+	{
+		const std::string leaf = target.substr(target.rfind('.') + 1);
+		for (std::size_t i = 0; i < pkg.exports().size(); ++i) {
+			const ObjectIndex idx = ObjectIndex::from_export(i);
+			if (Assets::is_texture2d_class(pkg.class_name(idx)) && NormalizePath(pkg.object_name(idx)) == leaf &&
+				target.ends_with(NormalizePath(pkg.object_path(idx)))) {
+				return i;
+			}
+		}
+		return SIZE_MAX;
+	}
+}
+
+TEST(Textures, BuildOverlayStreamedPackTexture)
+{
+	const fs::path cooked = FindCookedPC();
+	if (cooked.empty()) GTEST_SKIP() << "Mirror's Edge not found";
+
+	const StreamableTarget found = FindStreamableTexture(cooked);
+	ASSERT_FALSE(found.target.empty()) << "no Prologue package has a streamable copied Texture2D";
+	SCOPED_TRACE(found.file.filename().string() + ": " + found.target);
+
+	const TempDirGuard tmp("mirage_test_pack_streamed");
+	const fs::path mrpPath = tmp.dir / "streamed.mrp";
+
+	const Assets::Image img = TestImage(256, 256);
+	const Encoded enc = EncodeChain(img.rgba.data(), 256, 256, PixelFormat::DXT1);
+	ASSERT_EQ(enc.mips.size(), 9u);
+
+	{
+		mirage::packs::PackMetadata meta;
+		meta.id = "test-streamed";
+		meta.name = "Test Streamed Pack";
+		meta.author = "Mirage Tests";
+		meta.version = "1.0.0";
+		mirage::packs::PackWriter writer(mrpPath, std::move(meta));
+		writer.AddTexture(found.target, enc, 0, 64);
+		writer.Finish();
+	}
+
+	auto reader = std::make_shared<const mirage::packs::PackReader>(mirage::packs::PackReader::Open(mrpPath));
+	const mirage::packs::TextureEntry* entry = reader->FindTexture(found.target);
+	ASSERT_NE(entry, nullptr);
+	ASSERT_EQ(entry->mips.size(), 9u);
+	ASSERT_EQ(entry->firstInlineMip, 2u);
+
+	Replacement rep;
+	rep.path = found.target;
+	rep.pack = PackTextureRef{reader, entry};
+
+	const Overlay overlay = BuildOverlay(found.file, {rep});
+	ASSERT_TRUE(overlay.problems.empty()) << overlay.problems.front();
+	ASSERT_EQ(overlay.replaced, std::vector<std::string>{found.target});
+
+	const Package original = Package::open(found.file);
+	Linker linker;
+	linker.add_search_path(cooked);
+	Package rewritten;
+	rewritten.load_from_memory(overlay.bytes, original.name());
+	const Package& added = linker.add(std::move(rewritten));
+
+	const std::size_t replacedIndex = FindExportByPath(added, found.target);
+	ASSERT_NE(replacedIndex, SIZE_MAX);
+
+	const Assets::Texture2D tex = Assets::read_texture2d(linker, ObjectRef{&added, ObjectIndex::from_export(replacedIndex)});
+	EXPECT_EQ(tex.size_x, 256);
+	EXPECT_EQ(tex.size_y, 256);
+	EXPECT_EQ(tex.format, PixelFormat::DXT1);
+	ASSERT_EQ(tex.mips.size(), 9u);
+	EXPECT_EQ(tex.properties.get_bool("NeverStream"), std::optional<bool>(false));
+	EXPECT_EQ(tex.properties.get_int("LODBias"), std::optional<std::int32_t>(0));
+	EXPECT_EQ(tex.texture_file_cache, reader->VirtualTfcName(0));
+	EXPECT_EQ(tex.properties.get_name("TextureFileCacheName"), std::optional<std::string>(reader->VirtualTfcName(0)));
+
+	for (std::size_t i = 0; i < 2; ++i) {
+		EXPECT_NE(tex.mips[i].data.flags & BulkDataFlag::StoreInSeparateFile, 0u) << "mip " << i;
+		EXPECT_EQ(tex.mips[i].data.size_on_disk, static_cast<std::int32_t>(entry->mips[i].byteSize)) << "mip " << i;
+		EXPECT_EQ(tex.mips[i].data.offset_in_file, static_cast<std::int32_t>(entry->mips[i].offset)) << "mip " << i;
+	}
+	for (std::size_t i = 2; i < 9; ++i) {
+		EXPECT_EQ(tex.mips[i].data.flags & BulkDataFlag::StoreInSeparateFile, 0u) << "mip " << i;
+		EXPECT_TRUE(tex.mips[i].data.is_inline()) << "mip " << i;
+		EXPECT_FALSE(tex.mips[i].data.offset_mismatch()) << "mip " << i;
+		const auto expected = reader->ReadMip(entry->mips[i]);
+		const auto actual = Assets::load_mip(added, tex, i);
+		EXPECT_EQ(actual, expected) << "mip " << i;
+	}
+}
+
+TEST(Textures, BuildOverlayNonStreamablePackTexture)
+{
+	const fs::path cooked = FindCookedPC();
+	if (cooked.empty()) GTEST_SKIP() << "Mirror's Edge not found";
+
+	const StreamableTarget found = FindStreamableTexture(cooked);
+	ASSERT_FALSE(found.target.empty()) << "no Prologue package has a streamable copied Texture2D";
+	SCOPED_TRACE(found.file.filename().string() + ": " + found.target);
+
+	const TempDirGuard tmp("mirage_test_pack_nonstreamable");
+	const fs::path mrpPath = tmp.dir / "nonstreamable.mrp";
+
+	const Assets::Image img = TestImage(256, 256);
+	const Encoded enc = EncodeChain(img.rgba.data(), 256, 256, PixelFormat::DXT1);
+	ASSERT_EQ(enc.mips.size(), 9u);
+
+	{
+		mirage::packs::PackMetadata meta;
+		meta.id = "test-nonstreamable";
+		meta.name = "Test Non-Streamable Pack";
+		meta.author = "Mirage Tests";
+		meta.version = "1.0.0";
+		mirage::packs::PackWriter writer(mrpPath, std::move(meta));
+		writer.AddTexture(found.target, enc, mirage::packs::kTexFlagForceNeverStream, 64);
+		writer.Finish();
+	}
+
+	auto reader = std::make_shared<const mirage::packs::PackReader>(mirage::packs::PackReader::Open(mrpPath));
+	const mirage::packs::TextureEntry* entry = reader->FindTexture(found.target);
+	ASSERT_NE(entry, nullptr);
+	ASSERT_EQ(entry->mips.size(), 9u);
+
+	Replacement rep;
+	rep.path = found.target;
+	rep.pack = PackTextureRef{reader, entry};
+
+	const Overlay overlay = BuildOverlay(found.file, {rep});
+	ASSERT_TRUE(overlay.problems.empty()) << overlay.problems.front();
+	ASSERT_EQ(overlay.replaced, std::vector<std::string>{found.target});
+
+	const Package original = Package::open(found.file);
+	Linker linker;
+	linker.add_search_path(cooked);
+	Package rewritten;
+	rewritten.load_from_memory(overlay.bytes, original.name());
+	const Package& added = linker.add(std::move(rewritten));
+
+	const std::size_t replacedIndex = FindExportByPath(added, found.target);
+	ASSERT_NE(replacedIndex, SIZE_MAX);
+
+	const Assets::Texture2D tex = Assets::read_texture2d(linker, ObjectRef{&added, ObjectIndex::from_export(replacedIndex)});
+	EXPECT_EQ(tex.size_x, 256);
+	EXPECT_EQ(tex.size_y, 256);
+	EXPECT_EQ(tex.format, PixelFormat::DXT1);
+	ASSERT_EQ(tex.mips.size(), 9u);
+	EXPECT_EQ(tex.properties.get_bool("NeverStream"), std::optional<bool>(true));
+	EXPECT_EQ(tex.properties.get_int("LODBias"), std::optional<std::int32_t>(0));
+	EXPECT_TRUE(tex.texture_file_cache.empty());
+
+	for (std::size_t i = 0; i < 9; ++i) {
+		EXPECT_EQ(tex.mips[i].data.flags & BulkDataFlag::StoreInSeparateFile, 0u) << "mip " << i;
+		EXPECT_TRUE(tex.mips[i].data.is_inline()) << "mip " << i;
+		EXPECT_FALSE(tex.mips[i].data.offset_mismatch()) << "mip " << i;
+	}
+	const auto expectedMip0 = reader->ReadMip(entry->mips[0]);
+	const auto actualMip0 = Assets::load_mip(added, tex, 0);
+	EXPECT_EQ(actualMip0, expectedMip0);
 }

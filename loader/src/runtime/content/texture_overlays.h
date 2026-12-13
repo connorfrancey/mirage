@@ -21,8 +21,16 @@
 
 namespace mirage::textures
 {
-    // `owner`'s replacements on (again: the same list is a no-op) / off. Any thread.
-    void Activate(const std::string& owner, std::vector<Replacement> replacements);
+    // Fixed-tier layering priority: StandalonePack < ModPack < ModFile (last/highest tier wins per asset).
+    enum class Tier : int
+    {
+        StandalonePack = 0,
+        ModPack = 1,
+        ModFile = 2,
+    };
+
+    // `owner`'s replacements on (again: the same list and tier is a no-op) / off. Any thread.
+    void Activate(const std::string& owner, std::vector<Replacement> replacements, Tier tier = Tier::ModFile);
 
     void Deactivate(const std::string& owner);
 

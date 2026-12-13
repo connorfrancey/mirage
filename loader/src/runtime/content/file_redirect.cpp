@@ -36,6 +36,7 @@ namespace mirage::files
 
         std::shared_mutex g_lock;
         std::unordered_map<std::wstring, std::shared_ptr<Entry> > g_table; // lowercase full path -> entry
+        std::unordered_map<std::wstring, std::wstring> g_virtualFiles; // lowercase virtual path -> target path
         Builder g_build;
         // Packages the game has opened this session, and the file it got (empty: the original): kept for the session
         std::unordered_map<std::wstring, std::wstring> g_opened;
@@ -70,26 +71,40 @@ namespace mirage::files
             return s;
         }
 
-        // Only packages are ever redirected: the cheap test first
-        bool IsPackage(LPCWSTR name)
+        bool IsTfc(LPCWSTR name)
+        {
+            if (!name) return false;
+            const std::size_t n = wcslen(name);
+            if (n < 4) return false;
+            return _wcsicmp(name + n - 4, L".tfc") == 0;
+        }
+
+        // Only packages and virtual .tfc shards are ever redirected: the cheap test first
+        bool IsRedirectable(LPCWSTR name)
         {
             if (!name) return false;
             const std::size_t n = wcslen(name);
             if (n < 4) return false;
             const wchar_t* ext = name + n - 4;
-            return _wcsicmp(ext, L".upk") == 0 || _wcsicmp(ext, L".me1") == 0;
+            return _wcsicmp(ext, L".upk") == 0 || _wcsicmp(ext, L".me1") == 0 || _wcsicmp(ext, L".tfc") == 0;
         }
 
         // The copy to open for `name`, or empty. Builds an on-demand copy (in this thread) the first time.
         std::wstring Lookup(LPCWSTR name)
         {
             // Every package open is remembered (even with no mod content): what it got is what it keeps getting
-            if (t_bypass || !IsPackage(name)) return {};
+            if (t_bypass || !IsRedirectable(name)) return {};
             wchar_t full[MAX_PATH * 2];
             const DWORD len = GetFullPathNameW(name, static_cast<DWORD>(std::size(full)), full, nullptr);
             if (len == 0 || len >= std::size(full)) return {};
             std::wstring key(full, len);
             CharLowerBuffW(key.data(), len);
+            if (IsTfc(name))
+            {
+                std::shared_lock lock(g_lock);
+                if (const auto it = g_virtualFiles.find(key); it != g_virtualFiles.end()) return it->second;
+                return {};
+            }
             std::shared_ptr<Entry> e;
             Builder build;
             {
@@ -214,6 +229,7 @@ namespace mirage::files
     void Uninstall()
     {
         Set({}, {}, nullptr);
+        SetVirtualFiles({});
         if (!g_createTarget) return;
         hooking::Remove(g_createTarget);
         hooking::Remove(g_attributesTarget);
@@ -244,10 +260,21 @@ namespace mirage::files
         g_build = std::move(build);
     }
 
+    void SetVirtualFiles(const std::map<std::filesystem::path, std::filesystem::path>& virtualFiles)
+    {
+        std::unordered_map<std::wstring, std::wstring> next;
+        next.reserve(virtualFiles.size());
+        for (const auto& [from, to]: virtualFiles)
+            next[Key(from)] = std::filesystem::absolute(to).lexically_normal().wstring();
+        std::unique_lock lock(g_lock);
+        g_virtualFiles.swap(next);
+    }
+
     bool Redirects(const std::filesystem::path& original)
     {
         const std::wstring key = Key(original);
         std::shared_lock lock(g_lock);
+        if (g_virtualFiles.count(key) != 0) return true;
         if (const auto o = g_opened.find(key); o != g_opened.end()) return !o->second.empty();
         return g_table.count(key) != 0;
     }

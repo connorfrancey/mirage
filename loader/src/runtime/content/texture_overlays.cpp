@@ -3,6 +3,7 @@
 #include "paths.h"
 #include "runtime/content/file_redirect.h"
 #include "runtime/content/packages.h"
+#include "runtime/content/resource_pack.h"
 
 #include <spdlog/spdlog.h>
 
@@ -26,9 +27,16 @@ namespace mirage::textures
         constexpr const char* kOverlayVersion = "mirage-texture-overlay 5";
         // Change when the copies' format changes (4: a replaced mesh's body; 5: skeletal meshes)
 
+        struct WantedOwner
+        {
+            std::string owner;
+            Tier tier = Tier::ModFile;
+            std::vector<Replacement> replacements;
+        };
+
         std::mutex g_lock;
         std::condition_variable g_cv;
-        std::vector<std::pair<std::string, std::vector<Replacement> > > g_wanted; // By owner, in activation order
+        std::vector<WantedOwner> g_wanted; // By owner, in activation order
         bool g_dirty = false, g_busy = false, g_quit = false;
         std::thread g_worker;
         Status g_status;
@@ -170,15 +178,21 @@ namespace mirage::textures
             h = Fnv(h, std::to_string(fs::file_size(original, ec)) + "/" + std::to_string(TimeOf(original)));
             for (const Replacement& r: reps)
             {
-                h = Fnv(
-                    h, r.path + "|" + Utf8(fs::absolute(r.file)) + "|" + std::to_string(fs::file_size(r.file, ec)) + "/"
-                       +
-                       std::to_string(TimeOf(r.file)));
-                if (IsModelFile(r.file))
+                if (r.pack)
                 {
-                    // What is written is its converted model
-                    const fs::path mmesh = fs::path(r.file).concat(".mmesh");
-                    h = Fnv(h, std::to_string(fs::file_size(mmesh, ec)) + "/" + std::to_string(TimeOf(mmesh)));
+                    h = Fnv(h, r.path + "|pack|" + std::to_string(r.pack.reader->Index().meta.packHash));
+                } else
+                {
+                    h = Fnv(
+                        h, r.path + "|" + Utf8(fs::absolute(r.file)) + "|" + std::to_string(fs::file_size(r.file, ec)) +
+                           "/" +
+                           std::to_string(TimeOf(r.file)));
+                    if (IsModelFile(r.file))
+                    {
+                        // What is written is its converted model
+                        const fs::path mmesh = fs::path(r.file).concat(".mmesh");
+                        h = Fnv(h, std::to_string(fs::file_size(mmesh, ec)) + "/" + std::to_string(TimeOf(mmesh)));
+                    }
                 }
             }
             char hex[17];
@@ -197,7 +211,7 @@ namespace mirage::textures
                 if (e.is_regular_file(ec) && e.last_write_time(ec) < weekAgo) fs::remove(e.path(), ec);
         }
 
-        void Update(const std::vector<std::pair<std::string, std::vector<Replacement> > >& wanted)
+        void Update(std::vector<WantedOwner> wanted)
         {
             std::map<std::string, std::vector<std::string> > problems;
             if (wanted.empty())
@@ -213,10 +227,14 @@ namespace mirage::textures
             UpdateIndex(cooked);
             if (!g_pruned) Prune();
 
-            // What is wanted, the last owner of an asset winning
+            // Merge owners sorted by tier ascending (preserving activation order within each tier): last wins
+            std::stable_sort(wanted.begin(), wanted.end(), [](const WantedOwner& a, const WantedOwner& b)
+            {
+                return static_cast<int>(a.tier) < static_cast<int>(b.tier);
+            });
             std::map<std::string, std::pair<std::string, Replacement> > merged;
-            for (const auto& [owner, reps]: wanted)
-                for (const Replacement& r: reps) merged[r.path] = {owner, r};
+            for (const auto& w: wanted)
+                for (const Replacement& r: w.replacements) merged[r.path] = {w.owner, r};
 
             std::map<std::string, std::vector<Replacement> > perPackage; // rel -> replacements it holds
             std::map<std::string, std::string> ownerOf;
@@ -338,7 +356,7 @@ namespace mirage::textures
         {
             for (;;)
             {
-                std::vector<std::pair<std::string, std::vector<Replacement> > > wanted;
+                std::vector<WantedOwner> wanted;
                 {
                     std::unique_lock lock(g_lock);
                     g_busy = false;
@@ -354,7 +372,7 @@ namespace mirage::textures
                 try
                 {
                     files::Bypass self; // Reading the originals
-                    Update(wanted);
+                    Update(std::move(wanted));
                 } catch (const std::exception& ex)
                 {
                     spdlog::error("Content: replacing textures failed: {}", ex.what());
@@ -379,21 +397,25 @@ namespace mirage::textures
             return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(),
                                                       [](const Replacement& x, const Replacement& y)
                                                       {
-                                                          return x.path == y.path && x.file == y.file;
+                                                          return x.path == y.path && x.file == y.file &&
+                                                                 x.pack.reader == y.pack.reader &&
+                                                                 x.pack.entry == y.pack.entry;
                                                       });
         }
     }
 
-    void Activate(const std::string& owner, std::vector<Replacement> replacements)
+    void Activate(const std::string& owner, std::vector<Replacement> replacements, Tier tier)
     {
         std::lock_guard lock(g_lock);
-        const auto it = std::find_if(g_wanted.begin(), g_wanted.end(), [&](const auto& w) { return w.first == owner; });
+        const auto it = std::find_if(g_wanted.begin(), g_wanted.end(),
+                                     [&](const WantedOwner& w) { return w.owner == owner; });
         if (it != g_wanted.end())
         {
-            if (SameList(it->second, replacements)) return; // Re-applied after a level load: nothing changed
+            if (it->tier == tier && SameList(it->replacements, replacements)) return;
+            // Re-applied after a level load: nothing changed
             g_wanted.erase(it);
         }
-        g_wanted.emplace_back(owner, std::move(replacements));
+        g_wanted.push_back({owner, tier, std::move(replacements)});
         Wake();
     }
 
@@ -401,7 +423,7 @@ namespace mirage::textures
     {
         std::lock_guard lock(g_lock);
         const auto before = g_wanted.size();
-        std::erase_if(g_wanted, [&](const auto& w) { return w.first == owner; });
+        std::erase_if(g_wanted, [&](const WantedOwner& w) { return w.owner == owner; });
         if (g_wanted.size() != before) Wake();
     }
 

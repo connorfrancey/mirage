@@ -50,6 +50,7 @@
 #include "runtime/mods/mod_game.h"
 #include "runtime/mods/mods.h"
 #include "runtime/engine/reflect.h"
+#include "runtime/content/resource_packs.h"
 #include "runtime/content/texture_overlays.h"
 #include "runtime/engine/inject.h"
 #include "runtime/engine/script_patch.h"
@@ -107,6 +108,9 @@ static void Run(HMODULE module)
 #endif
     if (selfTest) diag::LogGameCrashesUntil(~0ull); // Every crash, the game's too, with its stack
     if (selfTest || tasRender) config::SetAutoSave(false); // Never pollute the player's config during automated runs
+#if MIRAGE_GAME
+    if (selfTest) mirage::resource_packs::SetAutoSave(false);
+#endif
 
     STARTUP_STEP(clk::Init()); // Before anything measures time (scheduler, caches)
     prof::Start(); // Tracy builds only: profiler threads (stopped after the hooks are gone)
@@ -135,7 +139,10 @@ static void Run(HMODULE module)
     // Package opens are followed from now on (a package keeps the file it first got: runtime/content/file_redirect.h), before
     // the engine-phase mods turn their content on
     if (installed)
+    {
         STARTUP_STEP(mirage::files::Install());
+        STARTUP_STEP(mirage::resource_packs::Init());
+    }
 #endif
     spdlog::info("Hardware: {}", hw::Get().Summary()); // After the hooks: they add the GPU
     {
@@ -324,6 +331,7 @@ static void Run(HMODULE module)
         mirage::mem::Stop(); // Saves what it learnt about the levels; no pressure events to mods from here
         mirage::hooks::RemoveAll(); // Functions back to their own code before this DLL goes
         mirage::detours::RemoveAll(); // Mods' detours, before the hooks are shut down
+        mirage::resource_packs::Shutdown(); // Deactivates packs and clears virtual .tfc redirects
         mirage::textures::Shutdown(); // Its worker, and the package file redirects (hooks too)
         mirage::inject::RemoveAll(); // Injections out (their functions rebuilt), the stub's native slot freed
         mirage::scripts::RestoreAll(); // Patched functions back to their own bytecode

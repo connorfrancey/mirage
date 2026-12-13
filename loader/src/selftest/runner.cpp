@@ -500,6 +500,7 @@ namespace selftest
                 {"Mirage C# mods", &TestCSharpMods, false},
                 {"Mirage content", &TestMirageContent, false},
                 {"Mirage textures", &TestMirageTextures, false},
+                {"Mirage resource packs", &TestMirageResourcePacks, false},
                 {"Mirage script patch", &TestMirageScriptPatch, true},
                 {"Mirage script injection", &TestScriptInjection, false},
                 {"Mirage script injection (Lua)", &TestScriptInjectionMods, true},

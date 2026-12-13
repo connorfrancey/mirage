@@ -210,6 +210,7 @@ namespace selftest::detail
     // ---- Content & rendering suite (content.cpp) --------------------------------------------------------------------
     void TestMirageContent();
     void TestMirageTextures();
+    void TestMirageResourcePacks();
     void TestModels();
     void TestMeshReplacement();
     void TestArms();

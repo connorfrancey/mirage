@@ -5,6 +5,7 @@
 #include "game/uobject.h"
 #include "runtime/anim/anim.h"
 #include "runtime/content/models.h"
+#include "runtime/content/resource_packs.h"
 #include "runtime/engine/reflect.h"
 #include "runtime/content/texture_overlays.h"
 #include "sdk/SDK.hpp"
@@ -61,6 +62,7 @@ namespace mirage::content
         std::string mod;
         std::vector<Target> targets;
         std::vector<textures::Replacement> replacements;
+        std::vector<std::filesystem::path> resourcePacks; // resource-packs/*.mrp
         std::vector<anim::Clip> clips; // animations/<Name>.json
         bool applied = false;
         std::vector<Saved> saved;
@@ -253,6 +255,21 @@ namespace mirage::content
                 }
                 replace(path, e.path());
             }
+            // resource-packs/*.mrp: pre-built resource packs shipped with the mod
+            std::vector<std::filesystem::path> folderPacks;
+            for (const auto& e: std::filesystem::directory_iterator(folder / "resource-packs", ec))
+            {
+                if (!e.is_regular_file(ec)) continue;
+                std::string ext = e.path().extension().string();
+                std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c)
+                {
+                    return static_cast<char>(std::tolower(c));
+                });
+                if (ext != ".mrp") continue;
+                folderPacks.push_back(e.path());
+            }
+            std::sort(folderPacks.begin(), folderPacks.end());
+            set->resourcePacks.insert(set->resourcePacks.end(), folderPacks.begin(), folderPacks.end());
             const auto file = folder / "defaults.toml";
             if (!std::filesystem::exists(file)) continue;
             try
@@ -288,7 +305,10 @@ namespace mirage::content
         return set;
     }
 
-    bool Empty(const Set& set) { return set.targets.empty() && set.replacements.empty() && set.clips.empty(); }
+    bool Empty(const Set& set)
+    {
+        return set.targets.empty() && set.replacements.empty() && set.clips.empty() && set.resourcePacks.empty();
+    }
     bool Applied(const Set& set) { return set.applied; }
     Stats GetStats(const Set& set) { return set.stats; }
 
@@ -298,6 +318,7 @@ namespace mirage::content
         set.applied = true;
         set.stats = {};
         set.stats.replacements = static_cast<int>(set.replacements.size());
+        if (!set.resourcePacks.empty()) resource_packs::RegisterModPacks(set.mod, set.resourcePacks);
         if (!set.replacements.empty()) textures::Activate(set.mod, set.replacements);
         // Again after a level load: a no-op
         if (!set.replacements.empty()) models::ActivateSkeletal(set.mod, set.replacements);
@@ -372,6 +393,7 @@ namespace mirage::content
                 }
             }
         }
+        if (!set.resourcePacks.empty()) resource_packs::UnregisterModPacks(set.mod);
         if (!set.replacements.empty()) textures::Deactivate(set.mod);
         if (!set.replacements.empty()) models::DeactivateSkeletal(set.mod);
         if (!set.clips.empty()) anim::Unregister(set.mod);

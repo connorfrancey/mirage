@@ -175,6 +175,7 @@ mirage_feature(perf_telemetry    debug GAME STAGE 6  FILES features/debug/perf_t
 
 # Misc
 mirage_feature(mod_manager       misc GAME STAGE 9 FILES features/misc/mod_manager.cpp)
+mirage_feature(resource_packs    misc GAME STAGE 9 FILES features/misc/resource_packs_ui.cpp)
 mirage_feature(console           misc GAME STAGE 9 FILES features/misc/console.cpp features/misc/repl_pipe.cpp)
 mirage_feature(kismet_editor     misc GAME STAGE 9 FILES features/misc/kismet_editor.cpp)
 mirage_feature(script_editor     misc GAME STAGE 9 FILES features/misc/script_editor.cpp)
