@@ -138,6 +138,7 @@ OPTIONS = {
     "testhost": "MIRAGE_BUILD_TESTHOST",
     "benchmarks": "MIRAGE_BUILD_BENCHMARKS",
     "sdkgen": "MIRAGE_BUILD_SDKGEN",
+    "opencv": "MIRAGE_OPENCV",
 }
 
 

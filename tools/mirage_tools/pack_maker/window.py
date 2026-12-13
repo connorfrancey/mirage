@@ -33,9 +33,12 @@ MAX_SIZES = ["Keep size", "1024", "2048", "4096"]
 
 
 class PackMaker(QMainWindow):
-    def __init__(self, tool: Path, cooked: Path | None) -> None:
+    def __init__(self, tool: Path, cooked: Path | None, upscaler: Path | None = None,
+                 models: Path | None = None) -> None:
         super().__init__()
         self.tool, self.cooked = tool, cooked
+        self.upscaler, self.models = upscaler, models
+        self.queue: list[tuple[Path, list[str]]] = []
         self.settings = QSettings("mirage", "pack-maker")
         self.process: QProcess | None = None
         self.setWindowTitle("Mirage resource pack maker")
@@ -57,6 +60,14 @@ class PackMaker(QMainWindow):
         self.max_size = QComboBox()
         self.max_size.addItems(MAX_SIZES)
         self.threads = QSpinBox(minimum=0, maximum=64, specialValueText="All cores")
+        self.upscale = QCheckBox("Upscale first (AI for diffuse textures, careful resizing for the rest)")
+        self.scale = QComboBox()
+        self.scale.addItems(["2x", "4x"])
+        self.model = QComboBox()
+        self.model.addItems(["espcn", "fsrcnn", "lapsrn", "edsr", "none (resize only)"])
+        if not upscaler:
+            self.upscale.setEnabled(False)
+            self.upscale.setToolTip("Build the upscaler first: `mirage pack upscale --help` (needs OpenCV, -DMIRAGE_OPENCV=ON)")
         self.log = QPlainTextEdit(readOnly=True)
         self.build = QPushButton("Build pack")
         self.verify = QPushButton("Verify")
@@ -74,6 +85,8 @@ class PackMaker(QMainWindow):
         form.addRow("Format", self.format)
         form.addRow("Largest size", self.max_size)
         form.addRow("Threads", self.threads)
+        form.addRow("", self.upscale)
+        form.addRow("Upscale", self._pair(self.scale, self.model))
         form.addRow("", self.only_modified)
         form.addRow("", self.no_auto_alpha)
         buttons = QHBoxLayout()
@@ -99,6 +112,14 @@ class PackMaker(QMainWindow):
         self.verify.clicked.connect(lambda: self._run(["verify", self.output.text()]))
         self.inspect.clicked.connect(lambda: self._run(["inspect", self.output.text()]))
         self._scan_input()
+
+    def _pair(self, a: QWidget, b: QWidget) -> QWidget:
+        row = QWidget()
+        h = QHBoxLayout(row)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.addWidget(a)
+        h.addWidget(b, 1)
+        return row
 
     def _with_browse(self, edit: QLineEdit, pick) -> QWidget:
         row = QWidget()
@@ -160,19 +181,39 @@ class PackMaker(QMainWindow):
         if self.threads.value():
             args += ["--threads", str(self.threads.value())]
         self.settings.setValue("author", self.author.text())
-        self._run(args)
+        self.queue = []
+        if self.upscale.isChecked() and self.upscaler:
+            out = Path(self.output.text()).with_suffix(".upscaled")
+            resize = self.model.currentIndex() == self.model.count() - 1
+            self.queue.append((self.upscaler, ["run", self.input.text(), str(out), "--scale", self.scale.currentText()[0],
+                                               "--backend", "resize" if resize else "dnn",
+                                               "--model", "espcn" if resize else self.model.currentText(),
+                                               "--models-dir", str(self.models), "--overwrite"]))
+            args[1] = str(out)   # The pack is built from the upscaled copy
+            args = [a for a in args if a != "--only-modified"]   # Every upscaled texture differs from the dump
+        self.queue.append((self.tool, args))
+        self._next()
 
     def _run(self, args: list[str]) -> None:
         self.log.clear()
+        self.queue = [(self.tool, args)]
+        self._next()
+
+    def _next(self) -> None:
+        program, args = self.queue.pop(0)
         process = self.process = QProcess(self)
         process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
         process.readyReadStandardOutput.connect(
             lambda: self.log.appendPlainText(bytes(process.readAllStandardOutput()).decode(errors="replace").rstrip()))
         process.finished.connect(self._finished)
         self._update_buttons()
-        process.start(str(self.tool), args)
+        process.start(str(program), args)
 
     def _finished(self, code: int, _status) -> None:
+        if code == 0 and self.queue:
+            self._next()
+            return
+        self.queue = []
         self.log.appendPlainText("Done." if code == 0 else f"Failed (exit code {code}).")
         self.process = None
         self._update_buttons()
@@ -186,9 +227,9 @@ class PackMaker(QMainWindow):
         super().closeEvent(event)
 
 
-def run(tool: Path, cooked: Path | None) -> int:
+def run(tool: Path, cooked: Path | None, upscaler: Path | None = None, models: Path | None = None) -> int:
     app = QApplication.instance() or QApplication([])
     apply_theme()
-    window = PackMaker(tool, cooked)
+    window = PackMaker(tool, cooked, upscaler, models)
     window.show()
     return app.exec()

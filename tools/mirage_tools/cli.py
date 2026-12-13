@@ -1257,6 +1257,105 @@ def pack_build(ctx: click.Context, config: str, input_dir: Path, output_mrp: Pat
     ctx.exit(subprocess.run(cmd).returncode)
 
 
+UPSCALE_MODELS_DIR = ROOT / "build" / "upscale-models"
+# OpenCV dnn_superres model files, from the sources its documentation lists. Nothing is downloaded without the user
+# confirming each file; check each repository's licence before sharing a pack made with a model.
+UPSCALE_MODELS = {
+    "espcn": ("https://github.com/fannymonori/TF-ESPCN/raw/master/export/ESPCN_x{s}.pb", (2, 3, 4), "tiny, fast, soft"),
+    "fsrcnn": ("https://github.com/Saafke/FSRCNN_Tensorflow/raw/master/models/FSRCNN_x{s}.pb", (2, 3, 4), "small, fast"),
+    "lapsrn": ("https://github.com/fannymonori/TF-LAPSRN/raw/master/export/LapSRN_x{s}.pb", (2, 4), "medium"),
+    "edsr": ("https://github.com/Saafke/EDSR_Tensorflow/raw/master/models/EDSR_x{s}.pb", (2, 3, 4), "best quality, large, slow"),
+}
+
+
+def _ensure_upscaler(ctx: click.Context, config: str, no_build: bool, verbose: bool) -> Path:
+    tool = _artifact(config, "bin/mirage_upscale.exe")
+    sources = (ROOT / "tools" / "sdkgen" / "upscale.cpp", ROOT / "tools" / "sdkgen" / "upscale_core.h")
+    tool_mtime = tool.stat().st_mtime_ns if tool.exists() else 0
+    stale = (not tool.exists()) or any(s.is_file() and s.stat().st_mtime_ns > tool_mtime for s in sources)
+    if not no_build and stale:
+        console.print("Building the upscaler (the first time this builds OpenCV: several minutes)")
+        _enable_parts(ctx, config, ["sdkgen", "opencv"], verbose)
+        if _build(ctx, config, ("mirage_upscale",), verbose=verbose).returncode != 0:
+            ctx.exit(1)
+    if not tool.exists():
+        console.print(f"[red]{tool} not found[/]: build it first (without --no-build).")
+        ctx.exit(1)
+    return tool
+
+
+@pack_group.command("models")
+@click.option("--download", "wanted", multiple=True, metavar="MODEL[:SCALE]",
+              help="Download a model (espcn, fsrcnn, lapsrn, edsr), e.g. espcn:2. Asks before each file.")
+def pack_models(wanted: tuple[str, ...]) -> None:
+    """List the AI upscaling models and which ones are installed; download the ones you choose."""
+    import urllib.request
+    UPSCALE_MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    if not wanted:
+        for name, (url, scales, note) in UPSCALE_MODELS.items():
+            have = [s for s in scales if (UPSCALE_MODELS_DIR / f"{name.upper()}_x{s}.pb").is_file()]
+            console.print(f"[bold]{name}[/] ({note}): installed {', '.join(f'x{x}' for x in have) or 'none'}; "
+                          f"available {', '.join(f'x{x}' for x in scales)}\n  {url.format(s=scales[0])}")
+        console.print(f"Models go in {UPSCALE_MODELS_DIR.relative_to(ROOT)}. Download with "
+                      "`mirage pack models --download espcn:2`.")
+        return
+    for item in wanted:
+        name, _, scale = item.partition(":")
+        entry = UPSCALE_MODELS.get(name.lower())
+        scale_n = int(scale) if scale.isdigit() else 2
+        if not entry or scale_n not in entry[1]:
+            console.print(f"[red]Unknown model {item}[/]")
+            continue
+        url = entry[0].format(s=scale_n)
+        target = UPSCALE_MODELS_DIR / f"{name.upper()}_x{scale_n}.pb"
+        if target.exists():
+            console.print(f"{target.name} is already installed")
+        elif click.confirm(f"Download {url}?", default=False):
+            urllib.request.urlretrieve(url, target)
+            console.print(f"Saved {target.relative_to(ROOT)} ({target.stat().st_size / 1e6:.1f} MB)")
+
+
+@pack_group.command("upscale")
+@config_option
+@click.argument("input_dir", type=click.Path(exists=True, file_okay=False, path_type=Path))
+@click.argument("output_dir", type=click.Path(file_okay=False, path_type=Path))
+@click.option("--scale", type=click.IntRange(2, 4), default=2, show_default=True)
+@click.option("--backend", type=click.Choice(["dnn", "resize"]), default="dnn", show_default=True,
+              help="dnn: neural network for diffuse textures. resize: conventional resizing only.")
+@click.option("--model", type=click.Choice(sorted(UPSCALE_MODELS)), default="espcn", show_default=True)
+@click.option("--interp", type=click.Choice(["lanczos", "cubic", "linear", "nearest"]), default="lanczos", show_default=True)
+@click.option("--filter", "name_filter", default=None, help="Only textures whose path contains this text.")
+@click.option("--only", default=None, help="Only these kinds: diffuse,normal,grayscale,mask,ui.")
+@click.option("--sharpen", type=float, default=0.0, help="Unsharp amount after upscaling (0 = off).")
+@click.option("--denoise", is_flag=True, help="Denoise diffuse textures before upscaling.")
+@click.option("--threads", type=int, default=0, help="Worker threads (0 = 1 for dnn, all cores for resize).")
+@click.option("--overwrite", is_flag=True)
+@click.option("--report", type=click.Path(dir_okay=False, path_type=Path), default=None, help="Write per-texture metrics as JSON.")
+@click.option("--no-build", is_flag=True, help="Run mirage_upscale as it was last built.")
+@verbose_option
+@click.pass_context
+def pack_upscale(ctx: click.Context, config: str, input_dir: Path, output_dir: Path, scale: int, backend: str,
+                 model: str, interp: str, name_filter: str | None, only: str | None, sharpen: float, denoise: bool,
+                 threads: int, overwrite: bool, report: Path | None, no_build: bool, verbose: bool) -> None:
+    """Upscale a texture dump (from `mirage assets --dump-textures`); then run `mirage pack build` on the result."""
+    tool = _ensure_upscaler(ctx, config, no_build, verbose)
+    cmd = [str(tool), "run", str(input_dir), str(output_dir), "--scale", str(scale), "--backend", backend,
+           "--model", model, "--models-dir", str(UPSCALE_MODELS_DIR), "--interp", interp, "--sharpen", str(sharpen)]
+    if name_filter:
+        cmd += ["--filter", name_filter]
+    if only:
+        cmd += ["--only", only]
+    if denoise:
+        cmd.append("--denoise")
+    if threads:
+        cmd += ["--threads", str(threads)]
+    if overwrite:
+        cmd.append("--overwrite")
+    if report:
+        cmd += ["--report", str(report)]
+    ctx.exit(subprocess.run(cmd).returncode)
+
+
 @pack_group.command("gui")
 @config_option
 @click.option("--no-build", is_flag=True, help="Run mirage_respack as it was last built.")
