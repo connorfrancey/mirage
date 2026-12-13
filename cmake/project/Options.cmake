@@ -8,6 +8,7 @@ option(MIRAGE_BUILD_INSTALLER "Build the dinput8.dll loader and mirage_installer
 option(MIRAGE_BUILD_LAUNCHER  "Build mirage_launcher.exe (injects the DLL into a running game)" OFF)
 option(MIRAGE_BUILD_TESTHOST  "Build mirage_testhost.exe (loads the DLL into a D3D9 test app: mirage verbose-build)" OFF)
 option(MIRAGE_UNREALLIB       "Build UnrealLib's tests and status tool (unreallib_tests). The DLL links UnrealLib whenever it has the game layer" ${MIRAGE_BUILD_TESTS})
+option(MIRAGE_OPENCV          "Link OpenCV (core, imgproc, imgcodecs; built from source, slow first configure) into the pack tool" OFF)
 option(MIRAGE_BUILD_SDKGEN    "Build mirage_sdkgen.exe (writes the Mirage SDK from the game's packages: mirage sdk)" OFF)
 option(MIRAGE_BUILD_APIGEN    "Build the reviewed MirageAPIGen Lua bindings into the game runtime" OFF)
 

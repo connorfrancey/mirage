@@ -63,3 +63,25 @@ if(MSVC)
   target_compile_options(mirage_respack PRIVATE /W4 /utf-8)
 endif()
 set_target_properties(mirage_respack PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+
+# OpenCV (-DMIRAGE_OPENCV=ON): only the modules a texture tool needs. Everything else (apps, tests, video, GUI, Java,
+# Python, 3rd-party codecs we do not use) is off, so the first configure builds a few modules, not the whole library.
+if(MIRAGE_OPENCV)
+  CPMAddPackage(
+          NAME opencv
+          GITHUB_REPOSITORY opencv/opencv
+          GIT_TAG ${OPENCV_VERSION}
+          OPTIONS
+          "BUILD_LIST core,imgproc,imgcodecs"
+          "BUILD_SHARED_LIBS OFF"
+          "BUILD_TESTS OFF" "BUILD_PERF_TESTS OFF" "BUILD_EXAMPLES OFF" "BUILD_DOCS OFF" "BUILD_opencv_apps OFF"
+          "BUILD_JAVA OFF" "BUILD_opencv_python3 OFF" "BUILD_PROTOBUF OFF" "WITH_FFMPEG OFF" "WITH_OPENCL OFF"
+          "WITH_IPP OFF" "WITH_ITT OFF" "WITH_PROTOBUF OFF" "WITH_OPENEXR OFF" "WITH_TIFF OFF" "WITH_WEBP OFF"
+          "WITH_JASPER OFF" "WITH_OPENJPEG OFF" "OPENCV_GENERATE_PKGCONFIG OFF")
+  target_include_directories(mirage_respack SYSTEM PRIVATE
+          ${opencv_SOURCE_DIR}/include ${opencv_SOURCE_DIR}/modules/core/include
+          ${opencv_SOURCE_DIR}/modules/imgproc/include ${opencv_SOURCE_DIR}/modules/imgcodecs/include
+          ${opencv_BINARY_DIR})
+  target_link_libraries(mirage_respack PRIVATE opencv_core opencv_imgproc opencv_imgcodecs)
+  target_compile_definitions(mirage_respack PRIVATE MIRAGE_HAS_OPENCV=1)
+endif()

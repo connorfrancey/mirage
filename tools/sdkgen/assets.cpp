@@ -1122,18 +1122,30 @@ int main(int argc, char** argv)
 				const std::string arg = argv[i];
 				if (arg == "--format" || arg == "--filter") {
 					if (i + 1 >= argc) {
-						std::fprintf(stderr, "usage: mirage_assets catalog <CookedPC> <out.jsonl>
-"
-							 "       mirage_assets preview <CookedPC> <package> <path> <out dir>
-"
-							 "       mirage_assets t3d <CookedPC> <package> <path filter>
-"
-							 "       mirage_assets compile <CookedPC> <Class.uc>
-"
-							 "       mirage_assets dump-textures <CookedPC> <out_dir> [--format png|dds]
-"
-							 "           [--include-lightmaps] [--include-cubemaps] [--filter <substr>] [--overwrite]
-");
+						std::fprintf(stderr, "mirage_assets: missing value for %s\n", arg.c_str());
+						return 2;
+					}
+					if (arg == "--format") opt.format = argv[++i];
+					else opt.filter = argv[++i];
+				} else if (arg == "--include-lightmaps") {
+					opt.includeLightmaps = true;
+				} else if (arg == "--include-cubemaps") {
+					opt.includeCubemaps = true;
+				} else if (arg == "--overwrite") {
+					opt.overwrite = true;
+				} else {
+					std::fprintf(stderr, "mirage_assets: unknown option '%s'\n", arg.c_str());
+					return 2;
+				}
+			}
+			return DumpTextures(argv[2], argv[3], opt);
+		}
+		std::fprintf(stderr, "usage: mirage_assets catalog <CookedPC> <out.jsonl>\n"
+							 "       mirage_assets preview <CookedPC> <package> <path> <out dir>\n"
+							 "       mirage_assets t3d <CookedPC> <package> <path filter>\n"
+							 "       mirage_assets compile <CookedPC> <Class.uc>\n"
+							 "       mirage_assets dump-textures <CookedPC> <out_dir> [--format png|dds]\n"
+							 "           [--include-lightmaps] [--include-cubemaps] [--filter <substr>] [--overwrite]\n");
 		return 2;
 	} catch (const std::exception& ex) {
 		std::fprintf(stderr, "mirage_assets: %s\n", ex.what());

@@ -171,6 +171,9 @@ set(CPM_LICENSES_VERSION 0.0.7)
 # stb (stb_image, stb_dxt)
 set(STB_GIT_COMMIT 4e9b368bfc071e97206ea5c6adba68dd0cbf8897)
 
+# OpenCV (MIRAGE_OPENCV: core, imgproc, imgcodecs only)
+set(OPENCV_VERSION 4.12.0)
+
 # ==============================================================================
 # Dependency Notes
 # ==============================================================================

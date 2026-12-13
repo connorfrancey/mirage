@@ -33,6 +33,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from ..qt_theme import add_theme_menu, apply_theme
 from .catalog import Catalog
 from .config import COLUMNS, KINDS, MAX_ROWS, MAX_USERS, TEXTURE_TYPES
 from .material_editor import MaterialEditor
@@ -163,6 +164,7 @@ class AssetBrowser(QMainWindow):
         self.split.setSizes([800, 700])
         self.setCentralWidget(self.split)
 
+        add_theme_menu(self)
         toolbar = self.addToolBar("Navigation")
         toolbar.setMovable(False)
         self.back = QAction("◀ Back", self, shortcut=QKeySequence("Alt+Left"), triggered=lambda: self._step(-1))
@@ -396,6 +398,7 @@ class AssetBrowser(QMainWindow):
 
 def run(db_path: Path, tool: Path, cooked: Path, previews: Path, query: str | None = None) -> int:
     app = QApplication.instance() or QApplication([])
+    apply_theme()
     previews.mkdir(parents=True, exist_ok=True)
     window = AssetBrowser(db_path, tool, cooked, previews)
     if query:

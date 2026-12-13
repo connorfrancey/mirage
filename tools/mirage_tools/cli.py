@@ -1255,6 +1255,20 @@ def pack_build(ctx: click.Context, config: str, input_dir: Path, output_mrp: Pat
     ctx.exit(subprocess.run(cmd).returncode)
 
 
+@pack_group.command("gui")
+@config_option
+@click.option("--no-build", is_flag=True, help="Run mirage_respack as it was last built.")
+@verbose_option
+@click.pass_context
+def pack_gui(ctx: click.Context, config: str, no_build: bool, verbose: bool) -> None:
+    """Open the resource pack maker: a folder of edited textures in, a .mrp pack out."""
+    tool = _ensure_mirage_pack(ctx, config, no_build, verbose)
+    game = _find_game_dir()
+    cooked = game.parent / "TdGame" / "CookedPC" if game else None
+    from .pack_maker import run
+    ctx.exit(run(tool, cooked if cooked and cooked.is_dir() else None))
+
+
 @pack_group.command("inspect")
 @config_option
 @click.argument("pack_mrp", type=click.Path(exists=True, dir_okay=False, path_type=Path))
