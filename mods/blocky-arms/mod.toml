@@ -1,0 +1,11 @@
+# Faith's first-person arms (CH_TKY_Crim_Fixer_1P.SK_UpperBody) replaced by a skinned model,
+# content/meshes/CH_TKY_Crim_Fixer_1P.SK_UpperBody.glb: a box along each upper arm, forearm and hand, skinned to those
+# bones (made by make_box_arms.py; its .mmesh is the .glb converted: `mirage model <the .glb> --convert`). The arms are
+# loaded with the game's scripts, before Mirage, so they are swapped in memory (runtime/content/models.h) as soon as the
+# copy is built, and back when the mod is turned off. Also the self-test's "Mirage arms" step (tests/mods/arms-test).
+id = "blocky-arms"
+name = "Blocky Arms"
+version = "1.0.0"
+description = "Faith's arms as simple boxes: a skinned model replacing a skeletal mesh"
+mirage = "^0.1"
+content = ["content"]

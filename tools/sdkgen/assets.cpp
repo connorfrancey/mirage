@@ -884,7 +884,20 @@ namespace
 		}
 		std::sort(files.begin(), files.end());
 
+		// --filter takes several substrings separated by commas: a texture matches when its path contains any of them
 		const std::string filterLower = Lower(opt.filter);
+		std::vector<std::string> filterParts;
+		for (std::size_t start = 0; start <= filterLower.size();) {
+			std::size_t end = filterLower.find(',', start);
+			if (end == std::string::npos) end = filterLower.size();
+			if (end > start) filterParts.push_back(filterLower.substr(start, end - start));
+			start = end + 1;
+		}
+		const auto matchesFilter = [&](const std::string& key) {
+			return filterParts.empty() ||
+				   std::any_of(filterParts.begin(), filterParts.end(),
+							   [&](const std::string& f) { return key.find(f) != std::string::npos; });
+		};
 
 		struct ManifestEntry
 		{
@@ -918,7 +931,7 @@ namespace
 			if (objPath.find("Default__") != std::string::npos) return;
 			const std::string full = FullPath(p, idx, pkgName, objPath);
 			const std::string key = Lower(full);
-			if (!forceInclude && !filterLower.empty() && key.find(filterLower) == std::string::npos) return;
+			if (!forceInclude && !matchesFilter(key)) return;
 
 			const auto existingIt = entries.find(key);
 			try {
@@ -1028,7 +1041,7 @@ namespace
 						const std::string cubePath = p->object_path(idx);
 						if (cubePath.find("Default__") != std::string::npos) continue;
 						const std::string cubeFull = Lower(FullPath(*p, idx, pkgName, cubePath));
-						const bool cubeMatchesFilter = filterLower.empty() || cubeFull.find(filterLower) != std::string::npos;
+						const bool cubeMatchesFilter = matchesFilter(cubeFull);
 						try {
 							const TextureCube cube = read_texture_cube(*r.linker, {p, idx}, r.schema.get());
 							for (const ObjectIndex faceIdx : cube.faces) {
@@ -1042,7 +1055,7 @@ namespace
 								const std::string fKey = Lower(FullPath(fp, res.target.index, fp.name(), fPath));
 								cubemapFaces.insert(fKey);
 								if (auto it = entries.find(fKey); it != entries.end()) it->second.cubemapFace = true;
-								if (cubeMatchesFilter || fKey.find(filterLower) != std::string::npos)
+								if (cubeMatchesFilter || matchesFilter(fKey))
 									processTexture(fp, res.target.index, fp.name(), fCls, cubeMatchesFilter);
 							}
 						} catch (const std::exception& ex) {
@@ -1145,7 +1158,7 @@ int main(int argc, char** argv)
 							 "       mirage_assets t3d <CookedPC> <package> <path filter>\n"
 							 "       mirage_assets compile <CookedPC> <Class.uc>\n"
 							 "       mirage_assets dump-textures <CookedPC> <out_dir> [--format png|dds]\n"
-							 "           [--include-lightmaps] [--include-cubemaps] [--filter <substr>] [--overwrite]\n");
+							 "           [--include-lightmaps] [--include-cubemaps] [--filter <substr[,substr...]>] [--overwrite]\n");
 		return 2;
 	} catch (const std::exception& ex) {
 		std::fprintf(stderr, "mirage_assets: %s\n", ex.what());
