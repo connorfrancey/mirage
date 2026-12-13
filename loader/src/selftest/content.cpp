@@ -827,12 +827,14 @@ namespace selftest::detail
 
         mirage::textures::WaitIdle(120.0);
         const int before = mirage::textures::GetStatus().textures;
+        const auto problemsBefore = mirage::textures::GetStatus().problems; // Other mods' own, not this pack's
         if (mirage::files::Redirects(tfc)) p.Problem("before: the pack's shard is already redirected");
 
         mirage::resource_packs::RegisterModPacks(kMod, {mrp});
         if (!mirage::textures::WaitIdle(120.0)) p.Problem("on: the replacement index took more than 2 minutes");
         const auto st = mirage::textures::GetStatus();
-        for (const auto &problem: st.problems) p.Problem(problem);
+        for (const auto &problem: st.problems)
+            if (std::find(problemsBefore.begin(), problemsBefore.end(), problem) == problemsBefore.end()) p.Problem(problem);
         if (st.textures != before + 1) p.Problem(
             "on: the pack's texture isn't found in a package (" + std::to_string(before) + " -> " +
             std::to_string(st.textures) + " replacements)");
