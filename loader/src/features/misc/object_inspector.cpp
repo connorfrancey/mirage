@@ -229,6 +229,7 @@ namespace
 		std::string objectLabel;
 	};
 	std::vector<Callable> g_functions;
+std::vector<int> g_functionRows; // The function picker's matches: indices into g_functions, rebuilt each frame
 	Handle g_functionTarget;
 	bool g_readFunctions = false;
 
@@ -1477,16 +1478,24 @@ namespace
 			ImGui::InputTextWithHint("##function-filter", "Filter functions", functionFilter_, sizeof functionFilter_);
 			const std::string filter = Lower(functionFilter_);
 			if (ImGui::BeginChild("##function-list", {0.f, 220.f})) {
-				for (const auto& fn : g_functions) {
-					if (!filter.empty() && Lower(fn.signature).find(filter) == std::string::npos) continue;
-					ImGui::PushID(static_cast<int>(fn.handle.slot));
-					if (ImGui::Selectable(fn.signature.c_str(), fn.handle == function_.handle)) {
-						function_ = fn;
-						functionObject_ = g_selected;
-						arguments_.assign(fn.parameters.size(), {});
+				// The matching rows as indices into g_functions: the clipper draws only the visible ones
+				g_functionRows.clear();
+				for (std::size_t i = 0; i < g_functions.size(); ++i)
+					if (filter.empty() || Lower(g_functions[i].signature).find(filter) != std::string::npos)
+						g_functionRows.push_back(static_cast<int>(i));
+				ImGuiListClipper clipper;
+				clipper.Begin(static_cast<int>(g_functionRows.size()));
+				while (clipper.Step())
+					for (int k = clipper.DisplayStart; k < clipper.DisplayEnd; ++k) {
+						const auto& fn = g_functions[g_functionRows[k]];
+						ImGui::PushID(static_cast<int>(fn.handle.slot));
+						if (ImGui::Selectable(fn.signature.c_str(), fn.handle == function_.handle)) {
+							function_ = fn;
+							functionObject_ = g_selected;
+							arguments_.assign(fn.parameters.size(), {});
+						}
+						ImGui::PopID();
 					}
-					ImGui::PopID();
-				}
 			}
 			ImGui::EndChild();
 			if (!function_.handle.object || functionObject_ != g_selected) return;

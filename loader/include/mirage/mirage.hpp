@@ -781,6 +781,52 @@ namespace mirage
 		}, detail::Tests().back().get()) != 0;
 	}
 
+	// ---- TAS 2.0 (api.h tas_*) -------------------------------------------------------------------------------------
+	inline bool TasAvailable() { return MIRAGE_API_HAS(&Api(), tas_available) && Api().tas_available() != 0; }
+	inline int32_t TasSession() { return MIRAGE_API_HAS(&Api(), tas_session) ? Api().tas_session() : 0; }
+	inline std::string TasStatusJson()
+	{
+		if (!MIRAGE_API_HAS(&Api(), tas_status)) return "{}";
+		const uint32_t need = Api().tas_status(nullptr, 0);
+		std::string out(need + 1, '\0');
+		out.resize((std::min)(static_cast<std::size_t>(Api().tas_status(out.data(), static_cast<uint32_t>(out.size()))), out.size() - 1));
+		return out;
+	}
+	inline void TasSetOptionsJson(const std::string& json)
+	{
+		if (MIRAGE_API_HAS(&Api(), tas_set_options)) Api().tas_set_options(json.c_str());
+	}
+	inline int32_t TasCommand(int32_t cmd, int64_t arg = 0)
+	{
+		return MIRAGE_API_HAS(&Api(), tas_command) ? Api().tas_command(cmd, arg) : 0;
+	}
+	inline void TasRecord(int32_t startKind, const std::string& command = {}, const std::string& map = {}, const std::string& checkpoint = {})
+	{
+		if (MIRAGE_API_HAS(&Api(), tas_record)) Api().tas_record(startKind, command.c_str(), map.c_str(), checkpoint.c_str());
+	}
+	inline uint64_t TasReplayRevision() { return MIRAGE_API_HAS(&Api(), tas_replay_revision) ? Api().tas_replay_revision() : 0; }
+	inline std::string TasReplayBytes()
+	{
+		if (!MIRAGE_API_HAS(&Api(), tas_replay_get)) return {};
+		const uint32_t sz = Api().tas_replay_get(nullptr, 0);
+		if (sz == 0) return {};
+		std::string out(sz, '\0');
+		Api().tas_replay_get(out.data(), sz);
+		return out;
+	}
+	inline bool TasSetReplayBytes(const std::string& bytes)
+	{
+		return MIRAGE_API_HAS(&Api(), tas_replay_set) && Api().tas_replay_set(bytes.data(), static_cast<uint32_t>(bytes.size())) != 0;
+	}
+	inline std::string TasPreflightJson()
+	{
+		if (!MIRAGE_API_HAS(&Api(), tas_preflight)) return "[]";
+		const uint32_t need = Api().tas_preflight(nullptr, 0);
+		std::string out(need + 1, '\0');
+		out.resize((std::min)(static_cast<std::size_t>(Api().tas_preflight(out.data(), static_cast<uint32_t>(out.size()))), out.size() - 1));
+		return out;
+	}
+
 	// ---- Registration ----------------------------------------------------------------------------------------------
 	namespace detail
 	{

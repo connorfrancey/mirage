@@ -1,4 +1,4 @@
-"""`mirage game-test`: run the menu's in-game self-test (loader/src/selftest.cpp) in the real game and report the result.
+"""`mirage game-test`: run the menu's in-game self-test (loader/src/selftest/) in the real game and report the result.
 
 The unit tests and `verbose-build`'s test host can't see whether the menu works in Mirror's Edge: the test host has no
 engine, so every game feature does nothing there and passes. This does it in the game:

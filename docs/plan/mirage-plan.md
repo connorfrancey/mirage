@@ -271,6 +271,29 @@ navigation is open, and the API and TAS sides are not started.** The engine's pa
 (`runtime/navigation`), but only 168 of 369 points get reach specs, so the "Mirage path building" walk test is opt-in
 until that is fixed.
 
+### 50. Player-drivable vehicles (P1)
+
+**Status (2026-11-26): milestone 1 built and checked offline, not yet run in the game.** Mirror's Edge ships UE3's
+vehicle physics intact: `SVehicle` with PhysX wheel shapes (its natives and per-tick simulation are real code, not
+stubs), DICE's `TdVehicle` and `TdVehicleSimCar` (UT3's car simulation), the `PlayerDriving` controller state, and a
+rigged police car with a physics asset (`CookedPC/Vehicles/VH_NYC_PoliceVehicles.upk`) that the game only uses in a
+cutscene. No new ABI is needed: a mod's UnrealScript class extends `TdVehicle`, and Lua spawns it and calls
+`TryToDrive`/`DriverLeave`. [ADR 0011](../../.memory/decisions/0011-vehicles-engine-svehicle.md)
+
+1. **A car drives** (`tests/mods/vehicle-test`, self-test "Mirage vehicles"). `MirageCar.uc` on the police car rig,
+   a chase camera (DICE's needs a camera socket the mesh lacks) and exit positions beside the doors. The test passes
+   only if all four wheels touch the ground, the real drive key puts the controller in `PlayerDriving`, 2 s of the real
+   forward key move the car more than 200 units along its nose, forward plus right turns it more than 10 degrees, the
+   key again leaves Faith walking within 800 units, and switching the module off removes the car. Done offline: mod
+   classes may now name content in CookedPC's subfolders (the class compiler searched only its top level), and
+   `mirage mod check` compiles `.uc` classes. Left: the run, tuning, a frame-time number for one car.
+2. **More bodies.** A physics asset generated for a rig without one: one box on `root` sized from the mesh's bounds,
+   built like the skeletal mesh copies. First target: the police van (`VH_PoliceVan_01`, same bones as the car, no
+   physics asset). Then a mod's own rigged glTF car (`root`, a body bone and four wheel bones). Needs `RB_BodySetup`
+   and `PhysicsAsset` authoring (`unreallib-gaps`).
+3. **Around the car.** Engine and tyre sounds (`EngineSound`, `SquealSound`, after 30), the driver seen in the seat
+   (`CharacterSeatSocket`, an animation), passenger seats (`TdVehicleSeatPawn`), an example mod and its docs page.
+
 ### 32. Engine-level hooks: functions in the executable (P2)
 
 **Status (2026-11-14): done in minimal form** (`symbols.toml`, `detour_symbol`, mid-function hooks). Steps 52 and 53
@@ -366,7 +389,6 @@ Not planned until the engine systems land. Their numbers stay reserved.
 | 38 | Save games and mod data | No user yet |
 | 39 | Localization | No user yet |
 | 40–49 | Distribution, profiles, game builds, multiplayer, external control, leaderboards, offline testing, reports, photo mode, ABI v2 | Ecosystem, after the framework |
-| 50 | Player-drivable vehicles | Gameplay; after cameras (29) and audio (30) |
 
 ## Order
 

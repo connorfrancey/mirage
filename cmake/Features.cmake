@@ -160,7 +160,8 @@ endfunction()
 # Trainer
 
 # TAS / replay
-mirage_feature(input             tas GAME STAGE 12 FILES tas/engine.cpp tas/input_monitor.cpp)
+mirage_feature(input             tas GAME STAGE 12 FILES tas/engine.cpp tas/input_monitor.cpp tas/mtas_demo.cpp tas/render_capture.cpp tas/replay.cpp tas/history.cpp tas/branch.cpp)
+mirage_feature(tas               tas GAME STAGE 12 FILES tas/frame_controller.cpp tas/sync.cpp tas/telemetry.cpp tas/snapshot_index.cpp tas/practice.cpp tas/tas.cpp)
 
 # World
 
@@ -170,6 +171,7 @@ mirage_feature(input             tas GAME STAGE 12 FILES tas/engine.cpp tas/inpu
 mirage_feature(crash_reporter    debug GAME STAGE 5  FILES features/debug/crash_reporter.cpp)
 mirage_feature(self_test         debug      STAGE 4  FILES features/debug/self_test.cpp)   # Shown in developer mode only
 mirage_feature(memory_profiler   debug GAME STAGE 6  FILES features/debug/memory_profiler.cpp)
+mirage_feature(perf_telemetry    debug GAME STAGE 6  FILES features/debug/perf_telemetry.cpp)
 
 # Misc
 mirage_feature(mod_manager       misc GAME STAGE 9 FILES features/misc/mod_manager.cpp)

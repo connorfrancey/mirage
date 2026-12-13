@@ -45,7 +45,9 @@ namespace mirage::classes
             if (g_model) return *g_model;
             auto m = std::make_unique<Model>();
             const fs::path cooked = packages::CookedDir();
-            m->linker.add_search_path(cooked, false);
+            // Recursive, like the engine's own package cache: a class's defaults may name content in CookedPC's
+            // subfolders (Vehicles\VH_NYC_PoliceVehicles.upk for tests/mods/vehicle-test's car), else unresolved
+            m->linker.add_search_path(cooked, true);
             for (const char* name: {"Core", "Engine", "GameFramework", "IpDrv", "TdGame"})
             {
                 const UnrealLib::Package* p = m->linker.find_package(name);

@@ -19,6 +19,8 @@
 #include <UnrealLib/Linker/Linker.hpp>
 #include <UnrealLib/Linker/ReflectionSchema.hpp>
 #include <UnrealLib/Package/Package.hpp>
+#include <UnrealLib/T3D/T3D.hpp>
+#include <UnrealLib/Compiler/Compiler.hpp>
 
 #include <algorithm>
 #include <array>
@@ -556,6 +558,75 @@ namespace
 		}
 		throw std::runtime_error("no preview for a " + cls);
 	}
+
+	// Every export of `package` whose path contains `filter` (case-insensitive), as T3D: its class, its properties
+	// (typed through the game's script packages) and its subobjects. Exports inside one already printed are left to it.
+	int T3d(const fs::path& cooked, const std::string& package, const std::string& filter)
+	{
+		Reader r{cooked};
+		r.Fresh();
+		const Package* p = r.linker->find_package(package);
+		if (!p) throw std::runtime_error(package + " wasn't found");
+		const auto lower = [](std::string s) {
+			std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+			return s;
+		};
+		const std::string want = lower(filter);
+		const auto matches = [&](ObjectIndex idx) { return lower(p->object_path(idx)).find(want) != std::string::npos; };
+		T3D::ExportOptions options;
+		options.schema = r.schema.get();
+		int printed = 0;
+		for (std::size_t i = 0; i < p->exports().size(); ++i) {
+			const ObjectIndex idx = ObjectIndex::from_export(i);
+			if (!matches(idx)) continue;
+			bool inside = false;
+			for (ObjectIndex o = p->exports()[i].outer; o.is_export(); o = p->exports()[o.export_index()].outer)
+				if (matches(o)) inside = true;
+			if (inside) continue;
+			T3D::T3DDocument doc;
+			doc.blocks.push_back(T3D::export_object(*r.linker, {p, idx}, "Object", options));
+			std::fputs(T3D::serialize(doc).c_str(), stdout);
+			// A skeletal mesh's placement and skeleton are native data, not properties: as comments after it
+			if (p->class_name(idx) == "SkeletalMesh") {
+				const SkeletalMesh m = read_skeletal_mesh(*r.linker, {p, idx}, r.schema.get());
+				std::printf("// Origin=(%g,%g,%g) RotOrigin=(Pitch=%d,Yaw=%d,Roll=%d)\n", m.origin.x, m.origin.y,
+							m.origin.z, m.rotation_origin[0], m.rotation_origin[1], m.rotation_origin[2]);
+				for (std::size_t b = 0; b < m.skeleton.size(); ++b) {
+					const auto& bone = m.skeleton[b];
+					std::printf("// bone %zu %s: position (%g,%g,%g) orientation (%g,%g,%g,%g)\n", b, bone.name.c_str(),
+								bone.position.x, bone.position.y, bone.position.z, bone.orientation.x,
+								bone.orientation.y, bone.orientation.z, bone.orientation.w);
+				}
+			}
+			++printed;
+		}
+		if (!printed) throw std::runtime_error("no export of " + package + " matches \"" + filter + "\"");
+		return 0;
+	}
+
+	// A mod's UnrealScript class built offline, the way the runtime builds it (runtime/content/class_source.cpp): against
+	// the game's script packages, objects resolved in all of CookedPC. Prints its errors and warnings; 0 when it built.
+	int Compile(const fs::path& cooked, const fs::path& file)
+	{
+		std::ifstream in(file, std::ios::binary);
+		if (!in) throw std::runtime_error("can't read " + file.string());
+		const std::string source((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+		Linker linker;
+		linker.add_search_path(cooked, true);
+		std::vector<const Package*> scripts;
+		for (const char* name : {"Core", "Engine", "GameFramework", "IpDrv", "TdGame"}) {
+			const Package* p = linker.find_package(name);
+			if (!p) throw std::runtime_error(std::string(name) + ".u wasn't found in " + cooked.string());
+			scripts.push_back(p);
+		}
+		Compiler::ScriptCompiler compiler(linker, scripts);
+		const Compiler::BuiltPackage built = compiler.build_class_package("MirageCheck_" + file.stem().string(), source);
+		for (const std::string& w : built.warnings) std::printf("%s: warning: %s\n", file.filename().string().c_str(), w.c_str());
+		for (const std::string& e : built.errors) std::printf("%s: error: %s\n", file.filename().string().c_str(), e.c_str());
+		if (!built.ok()) return 1;
+		std::printf("%s: built (%zu bytes)\n", file.filename().string().c_str(), built.bytes.size());
+		return 0;
+	}
 }
 
 int main(int argc, char** argv)
@@ -564,8 +635,12 @@ int main(int argc, char** argv)
 		const std::string mode = argc > 1 ? argv[1] : "";
 		if (mode == "catalog" && argc == 4) return Catalog(argv[2], argv[3]);
 		if (mode == "preview" && argc == 6) return Preview(argv[2], argv[3], argv[4], argv[5]);
+		if (mode == "t3d" && argc == 5) return T3d(argv[2], argv[3], argv[4]);
+		if (mode == "compile" && argc == 4) return Compile(argv[2], argv[3]);
 		std::fprintf(stderr, "usage: mirage_assets catalog <CookedPC> <out.jsonl>\n"
-							 "       mirage_assets preview <CookedPC> <package> <path> <out dir>\n");
+							 "       mirage_assets preview <CookedPC> <package> <path> <out dir>\n"
+							 "       mirage_assets t3d <CookedPC> <package> <path filter>\n"
+							 "       mirage_assets compile <CookedPC> <Class.uc>\n");
 		return 2;
 	} catch (const std::exception& ex) {
 		std::fprintf(stderr, "mirage_assets: %s\n", ex.what());

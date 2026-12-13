@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import ctypes
+import os
 import re
 import subprocess
+import sys
+import time
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -168,18 +172,30 @@ class RunResult:
         return [d for d in self.diagnostics if d.kind == "warning"]
 
 
+def is_verbose(explicit: bool = False) -> bool:
+    """True when --verbose was passed on the command or globally (MIRAGE_VERBOSE=1)."""
+    return bool(explicit) or os.environ.get("MIRAGE_VERBOSE", "").strip().lower() in {"1", "true", "yes", "on"}
+
+
 def run_tool(console: Console, tc: Toolchain, args: list[str], title: str, log: Path,
              verbose: bool = False, show_warnings: str = "ours") -> RunResult:
     """Runs a build tool under a progress bar (Ninja's [n/total], CPM's packages while configuring), printing new
-    diagnostics as they appear (and every line with `verbose`)."""
+    diagnostics as they appear (and detailed command/output/timing info with `verbose`)."""
     from .tool_logging import command_logger
 
+    verbose = is_verbose(verbose)
     diagnostics_log = command_logger()
     if diagnostics_log:
         diagnostics_log.debug("Starting {}", Path(args[0]).name)
     log.parent.mkdir(parents=True, exist_ok=True)
     seen: set[Diagnostic] = set()
     ordered: list[Diagnostic] = []
+    started = time.perf_counter()
+
+    if verbose:
+        console.print(f"[dim][verbose] cwd: {escape(str(ROOT))}[/]")
+        console.print(f"[dim][verbose] cmd: {escape(subprocess.list2cmdline(args))}[/]")
+        console.print(f"[dim][verbose] log: {escape(str(log))}[/]")
 
     with log.open("w", encoding="utf-8", errors="replace") as out, progress(console) as bar:
         task = bar.add_task(title, total=None, step="starting")
@@ -207,6 +223,12 @@ def run_tool(console: Console, tc: Toolchain, args: list[str], title: str, log: 
             elif show_warnings == "all" or (show_warnings == "ours" and diag.ours):
                 console.print(f"[yellow]warning {diag.code}[/] {escape(diag.location)}: {escape(diag.message)}")
         proc.wait()
+    elapsed = time.perf_counter() - started
+    if verbose:
+        err_n = sum(1 for d in ordered if d.kind == "error")
+        warn_n = sum(1 for d in ordered if d.kind == "warning")
+        console.print(f"[dim][verbose] exit={proc.returncode} elapsed={elapsed:.2f}s "
+                      f"errors={err_n} warnings={warn_n} log={escape(str(log))}[/]")
     if diagnostics_log:
         diagnostics_log.debug("{} exited with {} and reported {} diagnostics", Path(args[0]).name, proc.returncode,
                               len(ordered))
@@ -228,19 +250,86 @@ def configure(console: Console, tc: Toolchain, config: str, fresh: bool = False,
     return result
 
 
+def _total_ram_gb() -> float | None:
+    """Total physical RAM in GiB (Windows via GlobalMemoryStatusEx, Linux via /proc/meminfo)."""
+    if sys.platform == "win32":
+        class _MemoryStatusEx(ctypes.Structure):
+            _fields_ = [
+                ("dwLength", ctypes.c_ulong),
+                ("dwMemoryLoad", ctypes.c_ulong),
+                ("ullTotalPhys", ctypes.c_ulonglong),
+                ("ullAvailPhys", ctypes.c_ulonglong),
+                ("ullTotalPageFile", ctypes.c_ulonglong),
+                ("ullAvailPageFile", ctypes.c_ulonglong),
+                ("ullTotalVirtual", ctypes.c_ulonglong),
+                ("ullAvailVirtual", ctypes.c_ulonglong),
+                ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+            ]
+        stat = _MemoryStatusEx(dwLength=ctypes.sizeof(_MemoryStatusEx))
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(stat)):
+            return stat.ullTotalPhys / (1024 ** 3)
+        return None
+    try:
+        for line in Path("/proc/meminfo").read_text(encoding="ascii", errors="ignore").splitlines():
+            if line.startswith("MemTotal:"):
+                kb = int(line.split()[1])
+                return kb / (1024 ** 2)
+    except OSError:
+        return None
+    return None
+
+
+def safe_max_jobs(cpu_count: int | None = None, ram_gb: float | None = None) -> tuple[int, str]:
+    """Compute the safest maximum parallel build jobs for --fast-build.
+
+    Balances CPU saturation with OS responsiveness and per-compiler RAM (~1.25 GiB per C++23 cl.exe job)
+    so the build runs as fast as possible without thrashing or freezing the system.
+    """
+    cpus = cpu_count if cpu_count is not None else (os.cpu_count() or 4)
+    cpus = max(1, int(cpus))
+    if cpus <= 2:
+        cpu_cap = cpus
+    elif cpus <= 8:
+        cpu_cap = cpus - 1
+    else:
+        cpu_cap = cpus - 2
+
+    total_ram = ram_gb if ram_gb is not None else _total_ram_gb()
+    if total_ram is not None and total_ram > 0:
+        reserve_gb = min(4.0, total_ram * 0.25)
+        usable_gb = max(1.25, total_ram - reserve_gb)
+        ram_cap = max(1, int(usable_gb // 1.25))
+        jobs = max(1, min(cpu_cap, ram_cap))
+        limit_note = "RAM-capped" if ram_cap < cpu_cap else f"{cpus} cores"
+        return jobs, f"{jobs} jobs ({limit_note}, {total_ram:.1f} GB RAM)"
+    return max(1, cpu_cap), f"{max(1, cpu_cap)} jobs ({cpus} cores)"
+
+
 def is_configured(config: str) -> bool:
     return (build_dir(config) / "build.ninja").exists()
 
 
 def build(console: Console, tc: Toolchain, config: str, targets: tuple[str, ...] = (), keep_going: bool = False,
-          jobs: int | None = None, verbose: bool = False, show_warnings: str = "ours") -> RunResult:
+          jobs: int | None = None, verbose: bool = False, show_warnings: str = "ours",
+          fast_build: bool = True) -> RunResult:
+    verbose = is_verbose(verbose)
     args = [tc.ninja, "-C", str(build_dir(config))]
+    if verbose:
+        args.append("-v")
     if keep_going:
         args += ["-k", "0"]
-    if jobs:
-        args += ["-j", str(jobs)]
+    effective_jobs = jobs
+    jobs_note = ""
+    if effective_jobs is None and fast_build:
+        effective_jobs, jobs_note = safe_max_jobs()
+    if effective_jobs:
+        args += ["-j", str(effective_jobs)]
     args += list(targets)
+    if verbose and jobs_note:
+        console.print(f"[dim][verbose] fast-build: {jobs_note}[/]")
     label = f"Building [bold]{config}[/]" + (f" ({', '.join(targets)})" if targets else "")
+    if effective_jobs:
+        label += f" [dim](-j{effective_jobs})[/]"
     return run_tool(console, tc, args, label, build_dir(config) / "mirage-build.log", verbose, show_warnings)
 
 
@@ -295,11 +384,13 @@ def run_ctest(console: Console, tc: Toolchain, config: str, name_filter: str | N
               verbose: bool = False) -> int:
     """Runs CTest under a progress bar: failures (with their output) and skips are printed as they happen, then a
     table per test suite and the slowest tests. `verbose` prints CTest's every line as well (-V)."""
+    verbose = is_verbose(verbose)
     args = [tc.ctest, "--test-dir", str(build_dir(config)), "--output-on-failure"]
     if name_filter:
         args += ["-R", name_filter]
     if verbose:
         args.append("-V")
+        console.print(f"[dim][verbose] cmd: {escape(subprocess.list2cmdline(args))}[/]")
     log = build_dir(config) / "mirage-test.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     results: list[TestResult] = []

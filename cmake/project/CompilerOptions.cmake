@@ -10,12 +10,18 @@ function(mirage_target_settings target)
     if(MIRAGE_GAME)   # mirage/api.h (the mod ABI) and what cmake/generation/ writes (symbols_toml.inc)
         target_include_directories(${target} PRIVATE ${PROJECT_SOURCE_DIR}/loader/include ${CMAKE_BINARY_DIR}/generated)
     endif()
+    set(_mirage_ffmpeg_path "")
+    if(FFMPEG_PATH)
+        file(TO_CMAKE_PATH "${FFMPEG_PATH}" _mirage_ffmpeg_path)
+    endif()
     target_compile_definitions(${target} PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
             MIRAGE_GAME=$<BOOL:${MIRAGE_GAME}>
             MIRAGE_OPTIMIZATIONS=$<BOOL:${MIRAGE_OPTIMIZATIONS}>
             MIRAGE_DEV_MODE=$<BOOL:${MIRAGE_DEV_MODE}>
             MIRAGE_TRACY=$<AND:$<BOOL:${MIRAGE_TRACY}>,$<NOT:$<BOOL:${MIRAGE_BARE}>>>   # Staged stages 0-2 never link it
             MIRAGE_PROFILING=$<BOOL:${MIRAGE_PROFILING}>   # The diagnostics framework (docs/diagnostics) and its windows
+            MIRAGE_USE_FFMPEG=$<BOOL:${USE_FFMPEG}>
+            MIRAGE_FFMPEG_PATH="${_mirage_ffmpeg_path}"
             MIRAGE_MINIMAL=$<BOOL:${MIRAGE_BARE}>     # The code's "minimal": no menu, loader/src/minimal/ instead (stages 0-2)
             MIRAGE_MINIMAL_STAGE=$<IF:$<BOOL:${MIRAGE_BARE}>,${MIRAGE_STAGE},0>)
     foreach(feature IN LISTS MIRAGE_ENABLED_FEATURES)    # MIRAGE_FEATURE_<NAME>=0/1 in the code

@@ -10,5 +10,7 @@
 | [0007 Give the live REPL an independent Lua session](0007-live-repl-session.md) | Accepted |
 | [0008 Keep removed Kismet objects rooted until the level unloads](0008-reversible-kismet-removal.md) | Accepted |
 | [0009 One Tracy path, MIRAGE_PROFILING as the diagnostics switch, hwinfo](0009-diagnostics-framework-build.md) | Accepted |
+| [0010 Heavy data and logic in a 64-bit companion process](0010-companion-process-ipc.md) | Accepted |
+| [0011 Drivable vehicles on the engine's SVehicle, from mod UnrealScript classes](0011-vehicles-engine-svehicle.md) | Accepted |
 
 Use one record per durable tradeoff. Record the date, status, context, decision, reasoning, considered alternatives, consequences, and source evidence. Label retrospective comparisons when the original discussion is unavailable. When a decision changes, keep the old record and link it to its successor.

@@ -40,8 +40,32 @@ add_executable(mirage_tests
         ${CMAKE_SOURCE_DIR}/loader/src/runtime/mem/process.cpp
         ${CMAKE_SOURCE_DIR}/loader/src/runtime/mem/profiler.cpp
         ${CMAKE_SOURCE_DIR}/loader/src/runtime/mem/allocators.cpp
+        test_engine_malloc.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/runtime/mem/engine_malloc.cpp
+        test_gc_monitor.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/runtime/engine/gc_monitor.cpp
+        test_d3d9_stats.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/render/d3d9_stats.cpp
         test_caches_more.cpp
         test_infra.cpp
+        test_companion_protocol.cpp
+        test_mtas_demo.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/tas/mtas_demo.cpp
+        test_tas_replay.cpp
+        test_tas_frame_controller.cpp
+        test_tas_sync_telemetry.cpp
+        test_tas_snapshot_practice.cpp
+        test_enkits.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/tas/replay.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/tas/history.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/tas/branch.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/tas/frame_controller.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/tas/sync.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/tas/telemetry.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/tas/snapshot_index.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/tas/practice.cpp
+        test_profiler.cpp
+        ${CMAKE_SOURCE_DIR}/loader/src/core/profiler/recorder.cpp
         ${CMAKE_SOURCE_DIR}/loader/src/core/events.cpp
         ${CMAKE_SOURCE_DIR}/loader/src/core/tasks.cpp
         ${CMAKE_SOURCE_DIR}/loader/src/core/cache/resource_cache.cpp
@@ -59,6 +83,8 @@ add_executable(mirage_tests
         ${CMAKE_SOURCE_DIR}/loader/src/runtime/world/touch.cpp
         ${CMAKE_SOURCE_DIR}/loader/src/render/mesh.cpp
         ${CMAKE_SOURCE_DIR}/mods/mirage-collision/render/static_scene.cpp   # A native first-party mod's pure part
+        test_input_layout.cpp
+        ${CMAKE_SOURCE_DIR}/mods/mirage-input-overlay/input_layout.cpp
         # The settings framework and what it needs (test_settings.cpp): no game, no window
         ${CMAKE_SOURCE_DIR}/loader/src/core/setting.cpp
         ${CMAKE_SOURCE_DIR}/loader/src/core/module.cpp
@@ -81,8 +107,9 @@ add_executable(mirage_tests
 target_include_directories(mirage_tests PRIVATE ${CMAKE_SOURCE_DIR}/loader/src ${CMAKE_SOURCE_DIR}/loader/include ${CMAKE_SOURCE_DIR}/mods
         ${CMAKE_BINARY_DIR}/generated)   # symbols_toml.inc
 target_compile_definitions(mirage_tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
-        MIRAGE_EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/examples")
-target_link_libraries(mirage_tests PRIVATE GTest::gtest_main glm::glm-header-only zstd_compress imgui imgui_color_text_edit spdlog::spdlog toml11::toml11 MirageHook::MirageHook Zydis magic_enum::magic_enum unordered_dense::unordered_dense rapidhash::rapidhash FastFloat::fast_float)
+        MIRAGE_EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/examples"
+        MIRAGE_TAS_DEMOS_DIR="${CMAKE_SOURCE_DIR}/tas-demos")
+target_link_libraries(mirage_tests PRIVATE GTest::gtest_main glm::glm-header-only zstd_compress imgui imgui_color_text_edit spdlog::spdlog toml11::toml11 MirageHook::MirageHook Zydis magic_enum::magic_enum unordered_dense::unordered_dense rapidhash::rapidhash FastFloat::fast_float enkiTS::enkiTS)
 if(MSVC)
   target_compile_options(mirage_tests PRIVATE /W4 /permissive- /utf-8)
 endif()

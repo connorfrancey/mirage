@@ -232,12 +232,13 @@ def _apply_dev_mode(ctx: click.Context, tc: Toolchain, config: str, verbose: boo
 
 
 def _build(ctx: click.Context, config: str, targets: tuple[str, ...] = (), keep_going: bool = False,
-           jobs: int | None = None, verbose: bool = False, warnings: str = "ours") -> b.RunResult:
+           jobs: int | None = None, verbose: bool = False, warnings: str = "ours",
+           fast_build: bool = True) -> b.RunResult:
     tc = _toolchain(ctx)
     _ensure_configured(ctx, tc, config, verbose)
     _apply_dev_mode(ctx, tc, config, verbose)
     start = time.perf_counter()
-    result = b.build(console, tc, config, targets, keep_going, jobs, verbose, warnings)
+    result = b.build(console, tc, config, targets, keep_going, jobs, verbose, warnings, fast_build=fast_build)
     took = time.perf_counter() - start
     ours = [w for w in result.warnings if w.ours]
     if result.returncode == 0:
@@ -311,6 +312,8 @@ def _artifact(config: str, name: str) -> Path:
 
 # ---- commands ------------------------------------------------------------------------------------------------------
 @click.group(cls=LoggedGroup, context_settings={"help_option_names": ["-h", "--help"]}, invoke_without_command=True)
+@click.option("-v", "--verbose", is_flag=True,
+              help="Print detailed commands, full tool output, job counts, and timings for any subcommand.")
 @click.option("--refresh-env", is_flag=True, help="Capture the MSVC environment again (after a Visual Studio update).")
 @click.option("--dev/--no-dev", "dev", default=None,
               help="Developer mode: builds switch the menu's developer mode on (the Test module: in-game self-tests), "
@@ -319,7 +322,7 @@ def _artifact(config: str, name: str) -> Path:
               help="Copy everything needed to diagnose a problem (system, git, build folders, game install, crash "
                    "records, the menu's current and archived logs) to the clipboard, and exit.")
 @click.pass_context
-def cli(ctx: click.Context, refresh_env: bool, dev: bool | None, copy_info: bool) -> None:
+def cli(ctx: click.Context, verbose: bool, refresh_env: bool, dev: bool | None, copy_info: bool) -> None:
     """Build, test, install and package Mirage.
 
     Run it without a command for an interactive menu.
@@ -327,6 +330,9 @@ def cli(ctx: click.Context, refresh_env: bool, dev: bool | None, copy_info: bool
     """
     ctx.ensure_object(dict)["refresh"] = refresh_env
     ctx.obj["dev"] = dev
+    ctx.obj["verbose"] = verbose
+    if verbose:
+        os.environ["MIRAGE_VERBOSE"] = "1"
     if copy_info:
         _copy_info()
         ctx.exit(0)
@@ -435,7 +441,9 @@ def configure(ctx: click.Context, config: str, fresh: bool, defines: tuple[str, 
 @click.option("-t", "--target", "targets", multiple=True, help="Build only this target (repeatable).")
 @click.option("--clean", "clean_first", is_flag=True, help="Delete the build folder first (full rebuild).")
 @click.option("-k", "--keep-going", is_flag=True, help="Don't stop at the first failing file.")
-@click.option("-j", "--jobs", type=int, help="Parallel jobs (default: Ninja's choice).")
+@click.option("-j", "--jobs", type=int, help="Parallel jobs (overrides --fast-build).")
+@click.option("--fast-build/--no-fast-build", default=True, show_default=True,
+              help="Use the safest maximum number of parallel cores (bounded by CPU headroom and RAM).")
 @click.option("-w", "--warnings", type=click.Choice(["ours", "all", "none"]), default="ours", show_default=True,
               help="Which warnings to print.")
 @with_option
@@ -445,7 +453,7 @@ def configure(ctx: click.Context, config: str, fresh: bool, defines: tuple[str, 
 @verbose_option
 @click.pass_context
 def build_cmd(ctx: click.Context, config: str, targets: tuple[str, ...], clean_first: bool, keep_going: bool,
-              jobs: int | None, warnings: str, parts: tuple[str, ...], only: tuple[str, ...],
+              jobs: int | None, fast_build: bool, warnings: str, parts: tuple[str, ...], only: tuple[str, ...],
               enable: tuple[str, ...], disable: tuple[str, ...], reset_features: bool, optimizations: bool | None,
               tracy: bool | None, verbose: bool) -> None:
     """Build (configures first when needed). By default only Mirage.dll; see --with.
@@ -465,7 +473,7 @@ def build_cmd(ctx: click.Context, config: str, targets: tuple[str, ...], clean_f
     _apply_features(ctx, config, only, enable, disable, reset_features, verbose,
                     extra=_optimization_defines(config, optimizations) + _tracy_defines(config, tracy))
     _enable_parts(ctx, config, parts, verbose)
-    result = _build(ctx, config, targets, keep_going, jobs, verbose, warnings)
+    result = _build(ctx, config, targets, keep_going, jobs, verbose, warnings, fast_build=fast_build)
     if result.returncode == 0:
         _report_dll(config)
         for part, name in (("installer", INSTALLER), ("launcher", LAUNCHER)):   # Only parts this folder builds
@@ -1070,6 +1078,22 @@ def index(ctx: click.Context, config: str, pattern: str | None, cls: str | None,
         console.print(f"(first {limit} rows: --limit for more)")
 
 
+@cli.command("pkg-dump", context_settings={"ignore_unknown_options": True, "allow_extra_args": True}, add_help_option=False)
+@click.argument("args", nargs=-1, type=click.UNPROCESSED)
+@click.pass_context
+def pkg_dump(ctx: click.Context, args: tuple[str, ...]) -> None:
+    """Dump all game packages (TdGame/CookedPC) into build/packages.sqlite for offline agent lookup."""
+    ctx.exit(subprocess.call([sys.executable, str(ROOT / "tools" / "pkg_dump.py"), *args], cwd=ROOT))
+
+
+@cli.command("pkg-query", context_settings={"ignore_unknown_options": True, "allow_extra_args": True}, add_help_option=False)
+@click.argument("args", nargs=-1, type=click.UNPROCESSED)
+@click.pass_context
+def pkg_query(ctx: click.Context, args: tuple[str, ...]) -> None:
+    """Query or search build/packages.sqlite without reading the game install (pass -h for subcommands)."""
+    ctx.exit(subprocess.call([sys.executable, str(ROOT / "tools" / "pkg_query.py"), *args], cwd=ROOT))
+
+
 ASSET_DB = ROOT / "build" / "asset-catalog.sqlite"
 
 
@@ -1660,6 +1684,9 @@ _modtools.register(cli, console, _toolchain, _find_game_dir)
 
 from . import aitools as _aitools   # noqa: E402 - registers `mirage ai ...` (the AI workflow in ai/)
 _aitools.register(cli, console)
+
+from . import tas_render as _tas_render   # noqa: E402 - registers `mirage tas ...`
+_tas_render.register(cli, console, _find_game_dir)
 
 
 def _early_dev_flag(argv: list[str]) -> None:

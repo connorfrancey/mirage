@@ -110,6 +110,14 @@ DefineClass(new ClassSpec
 The source it wrote is in `mirage\classes\generated\<mod>\`. Each function's code runs at the head of its (empty) body
 through a script injection, so it costs what an injection costs (about 0.1 µs plus the Lua or C# call).
 
+## Content from the game in defaults
+
+A class's defaults can name any object in the game's cooked packages, in CookedPC's subfolders too:
+`SkeletalMesh=SkeletalMesh'VH_NYC_PoliceVehicles.SK_NYC_PoliceCar_01'` (`CookedPC/Vehicles`). A path that doesn't
+resolve is a compile error naming the line. `uv run mirage mod check <folder>` compiles a mod's classes the same way
+without starting the game, once `mirage_assets` is built (`uv run mirage build --with sdkgen -t mirage_assets`).
+`tests/mods/vehicle-test` is a class that extends DICE's `TdVehicle` this way: a drivable car.
+
 ## Spawning
 
 ```lua

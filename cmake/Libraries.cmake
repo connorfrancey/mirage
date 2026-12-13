@@ -284,7 +284,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
         winmm Threads::Threads
         simdutf::simdutf
         imgui_color_text_edit icon_font_headers imreflect
-        glaze::glaze EnTT::EnTT platform_folders
+        glaze::glaze EnTT::EnTT platform_folders enkiTS::enkiTS
 )
 if(TARGET imgui_flame_graph)
     target_link_libraries(${PROJECT_NAME} PRIVATE imgui_flame_graph)   # Only with MIRAGE_PROFILING

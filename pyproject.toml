@@ -26,6 +26,7 @@ dependencies = [
     "pymeow>=1.0.1",
     "pyooz>=0.0.8",
     "pyqt6>=6.12.1",
+    "pyside6>=6.8.0",
     "pytest>=9.2.0",
     "pytest-qt>=4.5.0",
     "questionary>=2.1.1",

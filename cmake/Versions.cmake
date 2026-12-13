@@ -118,6 +118,8 @@ set(MIMALLOC_VERSION v3.6.1)
 # Concurrency
 # ==============================================================================
 
+set(ENKITS_VERSION v1.12)   # https://github.com/dougbinks/enkiTS
+
 # MirageHook's pinned copy; share this dependency where possible.
 
 # Taskflow: task graphs (dependencies, conditions, subflows) on a work-stealing executor. Header only.

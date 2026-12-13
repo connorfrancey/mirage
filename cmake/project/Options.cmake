@@ -51,4 +51,8 @@ option(MIRAGE_ASSET_BROWSER "Include the asset browser tool" ON)
 option(MIRAGE_SDK_BROWSER "Include the sdk browser tool" ON)
 option(MIRAGE_PROFILING "Include the loader's profiling tools" ON)
 
+# FFmpeg support for headless TAS video rendering (tas/render_capture.cpp)
+option(USE_FFMPEG "Enable FFmpeg video encoding for headless TAS rendering" ON)
+set(FFMPEG_PATH "" CACHE FILEPATH "Custom path to the ffmpeg executable (empty = use PATH or --ffmpeg at runtime)")
+
 # ======================================================================================================================

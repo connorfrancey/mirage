@@ -72,6 +72,43 @@ def _run(checker: Path, args: list[str], source: str = "") -> tuple[int, str]:
     return result.returncode, (result.stdout or result.stderr).strip()
 
 
+@cache
+def _class_compiler() -> tuple[Path, Path] | str:
+    """mirage_assets (it compiles a class like the runtime does) and the game's CookedPC, or why classes can't be checked."""
+    filename = "mirage_assets.exe" if os.name == "nt" else "mirage_assets"
+    tool = next((p for c in ("debug", "release") if (p := build_dir(c) / "bin" / filename).is_file()), None)
+    if tool is None:
+        return "build mirage_assets to compile classes here (uv run mirage build --with sdkgen -t mirage_assets)"
+    from .gametest import find_game_dir
+    game = find_game_dir()
+    cooked = game.parent / "TdGame" / "CookedPC" if game else None
+    if not cooked or not cooked.is_dir():
+        return "Mirror's Edge wasn't found: classes compile against its script packages"
+    return tool, cooked
+
+
+def _class_issues(path: Path) -> list[tuple[int, str, str]] | str:
+    """The compiler's errors and warnings for an UnrealScript class: (line, severity, message), or why it wasn't checked."""
+    found = _class_compiler()
+    if isinstance(found, str):
+        return found
+    tool, cooked = found
+    try:
+        result = subprocess.run([str(tool), "compile", str(cooked), str(path)], encoding="utf-8", errors="replace",
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return f"the class couldn't be compiled: {exc}"
+    issues = []
+    for line in result.stdout.splitlines():
+        if m := re.match(rf"{re.escape(path.name)}: (error|warning): (?:line (\d+): )?(.*)", line):
+            issues.append((int(m[2] or 1), m[1], m[3]))
+        elif result.returncode not in (0, 1) and line.strip():
+            issues.append((1, "error", line.strip()))
+    if result.returncode == 1 and not issues:
+        issues.append((1, "error", "it didn't build"))
+    return issues
+
+
 def _line(text: str, key: str) -> int:
     short = key.split(".")[-1]
     match = re.search(rf"(?m)^[ \t]*(?:{re.escape(short)}[ \t]*=|\[[ \t]*{re.escape(key)}[ \t]*\])", text)
@@ -320,9 +357,17 @@ def validate(folder: Path):
             report(settings_path, _line(settings_text, f"settings.{name}" if settings_path == manifest_path else name),
                    "settings.unused", f"No literal use of setting {name!r} found", "warning")
 
+    unchecked_classes = None
     for path in files:
         relative = path.relative_to(folder)
         suffix = path.suffix.lower()
+        if suffix == ".uc":
+            found = _class_issues(path)
+            if isinstance(found, str):
+                unchecked_classes = unchecked_classes or (path, found)
+            else:
+                for line, severity, message in found:
+                    report(path, line, "class.compile", message, severity)
         try:
             if suffix == ".toml" and "levels" in relative.parts[:-1]:
                 with path.open("rb") as stream:
@@ -332,4 +377,7 @@ def validate(folder: Path):
                     report(path, 1, "content.asset", error)
         except (OSError, ValueError) as exc:
             report(path, getattr(exc, "lineno", None) or 1, "content.parse", str(exc))
+    if unchecked_classes:
+        report(unchecked_classes[0], 1, "class.unchecked", f"UnrealScript classes not compiled: {unchecked_classes[1]}",
+               "warning")
     return info, sorted(issues, key=lambda issue: (issue.file, issue.line, issue.rule))

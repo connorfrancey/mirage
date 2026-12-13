@@ -1,0 +1,13 @@
+# Self-test (step 50, "Mirage vehicles"): a drivable car on the engine's own vehicle physics. classes/MirageCar.uc
+# extends DICE's TdVehicle with the rigged police car the game ships but never drives
+# (CookedPC/Vehicles/VH_NYC_PoliceVehicles.upk). The module drops the car in front of the player; the drive action gets
+# in when the player is near it and out again. Turning the module off gets out and removes the car.
+id = "vehicle-test"
+name = "Mirage Car"
+version = "1.0.0"
+description = "Drive the police car: the engine's vehicle physics, from a mod class"
+mirage = "^0.1"
+
+[actions.drive]
+key = "G"
+description = "Get in the car when you are next to it, or get out"

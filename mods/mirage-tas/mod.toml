@@ -1,0 +1,8 @@
+# First-party TAS Studio mod: talks strictly through MirageApi (tas_*, input_*, movement_get, imgui_context).
+id = "mirage-tas"
+name = "TAS Studio"
+version = "2.0.0"
+description = "Tool-Assisted Speedrun studio: timeline, input editor, telemetry graphs, frame inspector and live input overlay"
+authors = ["Mirage"]
+mirage = "^0.1"
+entry = "mirage-tas.dll"

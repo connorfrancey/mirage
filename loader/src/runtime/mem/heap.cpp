@@ -1,5 +1,6 @@
 #include "runtime/mem/heap.h"
 
+#include "core/clock.h"
 #include "runtime/mem/sampler.h"
 
 #include <Windows.h>
@@ -175,6 +176,9 @@ namespace mirage::mem
     // ---- Hooks -------------------------------------------------------------------------------------------------------------
     double NowNs()
     {
+        // Prefer the unhooked TSC clock once calibrated (TAS virtualizes QueryPerformanceCounter on the game thread).
+        if (clk::Seconds(1'000'000) > 0.0)
+            return clk::Seconds(clk::Now()) * 1e9;
         std::int64_t f = g_qpcFreq.load(std::memory_order_relaxed);
         if (!f)
         {

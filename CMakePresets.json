@@ -16,7 +16,8 @@
         "strategy": "external"
       },
       "cacheVariables": {
-        "CMAKE_CXX_COMPILER": "cl.exe"
+        "CMAKE_CXX_COMPILER": "cl.exe",
+        "CMAKE_LINKER_TYPE": "LLD"
       },
       "vendor": {
         "jetbrains.com/clion": {

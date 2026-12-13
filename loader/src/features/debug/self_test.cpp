@@ -1,4 +1,4 @@
-// Test (developer mode only): runs the in-game self-tests (selftest.cpp) from the menu, in the game as it is, and shows
+// Test (developer mode only): runs the in-game self-tests (selftest/) from the menu, in the game as it is, and shows
 // what happens in an output console at the bottom of its window, like an IDE's output panel.
 //
 //   top      Run all / Run selected / Stop, the run's progress, and the options (level, fast mode, ticks)

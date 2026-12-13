@@ -4,7 +4,7 @@
 | --- | --- |
 | C++ components | `uv run mirage test`; filter with `-R`. CTest's configured options determine the set. [Test targets](../tests/CMakeLists.txt) |
 | Python authoring and tooling | `uv run python -m unittest discover -s tools/mirage_tools/tests`. [Python tests](../tools/mirage_tools/tests) |
-| Actual game behavior | `uv run mirage game-test --no-build --only "Step A,Step B"` after a fresh build. `FeatureList()` defines exact step names. [Self-test](../loader/src/selftest.cpp) |
+| Actual game behavior | `uv run mirage game-test --no-build --only "Step A,Step B"` after a fresh build. `FeatureList()` defines exact step names. [Self-test](../loader/src/selftest/runner.cpp) |
 | A mod's own runtime checks | `mirage mod test <folder>` uses the game harness and the mod's registered tests. Lua uses `mirage.test`. [Author CLI](../tools/mirage_tools/modtools.py) |
 | Graphics-only harness | The optional `mirage_testhost` exercises D3D9 without game UObjects. The staged `verbose-build` workflow uses it. [Harness](../tools/testhost/src/main.cpp) |
 

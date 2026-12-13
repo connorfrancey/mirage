@@ -3,8 +3,9 @@
 #include "game/uobject.h"
 #include "sdk/SDK.hpp"
 
+#include <ankerl/unordered_dense.h>
+
 #include <cstring>
-#include <unordered_map>
 
 namespace mirage::reflect
 {
@@ -22,10 +23,14 @@ namespace mirage::reflect
         struct NameHash
         {
             using is_transparent = void;
-            std::size_t operator()(std::string_view s) const noexcept { return std::hash<std::string_view>{}(s); }
+            using is_avalanching = void;
+            std::size_t operator()(std::string_view s) const noexcept
+            {
+                return ankerl::unordered_dense::hash<std::string_view>{}(s);
+            }
         };
 
-        using Members = std::unordered_map<std::string, Member, NameHash, std::equal_to<> >;
+        using Members = ankerl::unordered_dense::map<std::string, Member, NameHash, std::equal_to<> >;
 
         std::uint32_t Dword(const void* p, int at)
         {
@@ -35,7 +40,7 @@ namespace mirage::reflect
         }
 
         // Members by type, built on first use. Game thread only, like everything here.
-        std::unordered_map<const Classes::UStruct *, Members> g_types;
+        ankerl::unordered_dense::map<const Classes::UStruct *, Members> g_types;
 
         const Members& MembersOf(Classes::UStruct* type)
         {

@@ -50,4 +50,21 @@ CPMAddPackage(
         GIT_TAG 4.3.0
 )
 
+# enkiTS: lightweight work-stealing C++ task scheduler (core/tasks ParallelFor & parallel workloads)
+CPMAddPackage(
+        NAME enkiTS
+        GITHUB_REPOSITORY dougbinks/enkiTS
+        GIT_TAG ${ENKITS_VERSION}
+        DOWNLOAD_ONLY YES
+)
+if(enkiTS_ADDED)
+    add_library(enkiTS STATIC
+            ${enkiTS_SOURCE_DIR}/src/TaskScheduler.cpp
+            ${enkiTS_SOURCE_DIR}/src/TaskScheduler.h
+    )
+    target_include_directories(enkiTS SYSTEM PUBLIC ${enkiTS_SOURCE_DIR}/src)
+    target_link_libraries(enkiTS PUBLIC Threads::Threads)
+    add_library(enkiTS::enkiTS ALIAS enkiTS)
+endif()
+
 message(STATUS "Mirage: core dependencies configured")

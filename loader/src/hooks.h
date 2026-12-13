@@ -21,6 +21,14 @@ namespace hooks
     // Runs before every device Reset (render thread): whatever holds D3DPOOL_DEFAULT objects must let go of them.
     void OnBeforeReset(void (*fn)());
 
+    // Called on the render thread inside EndScene right before the Mirage ImGui menu is drawn (so captured frames have
+    // pure game output). Pass nullptr to stop capturing.
+    void SetFrameCapture(void (*fn)(IDirect3DDevice9 *));
+
+    // Headless render mode: hides the Mirage menu, forces windowed D3D9 Reset to `width x height` with `msaa` samples
+    // and immediate present, and moves the game window offscreen without minimizing (avoiding D3DERR_DEVICELOST).
+    void SetHeadlessMode(bool on, unsigned width = 0, unsigned height = 0, unsigned msaa = 0);
+
     // While the game thread stands still (a paused TAS session blocks it at the start of a frame) the game draws
     // nothing, and the menu with it. CaptureFrames(true) keeps a copy of every frame; DrawWhileStalled(), called on the
     // stalled thread every few ms, then draws the menu over the last frame and presents it. It only draws once the

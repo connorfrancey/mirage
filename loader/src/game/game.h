@@ -35,6 +35,11 @@ namespace game
 	// Waits (briefly) for queued game-thread work to run. Call before hooks::Uninstall().
 	void Shutdown();
 
+	// Waits until no thread is inside the engine tick hook (its callbacks or the original tick), at most `seconds`; false
+	// if one still is. hooks::Uninstall() calls it after disabling the hooks and before freeing their trampolines: a tick
+	// still running then would return into freed memory.
+	bool WaitTickIdle(double seconds);
+
 	// Snapshot for diagnostics, safe to read from any thread (updated by the game thread).
 	struct Status
 	{

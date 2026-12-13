@@ -40,7 +40,7 @@ set_target_properties(mirage_index PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_B
 # mirage_assets: the textures, sounds, meshes, animations and materials with their details, and previews of them
 # (`mirage assets` builds the catalog and browses it)
 add_executable(mirage_assets assets.cpp)
-target_link_libraries(mirage_assets PRIVATE UnrealLib::Linker UnrealLib::Assets)
+target_link_libraries(mirage_assets PRIVATE UnrealLib::Linker UnrealLib::Assets UnrealLib::T3D UnrealLib::Compiler)
 target_compile_features(mirage_assets PRIVATE cxx_std_20)
 if(MSVC)
   target_compile_options(mirage_assets PRIVATE /W4 /utf-8)

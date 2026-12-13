@@ -1,0 +1,137 @@
+// A drivable car on the engine's own vehicle physics (SVehicle: a PhysX rigid body on wheel shapes, driven by
+// TdVehicleSimCar, DICE's copy of UT3's car simulation). The mesh is the rigged police car the game ships but never
+// drives (VH_NYC_PoliceVehicles: bones Main and four *_Tire, a one-body physics asset). Tuning starts from UT3's Scorpion
+// in the 3717 source, limited to the fields Mirror's Edge's sim classes have.
+class MirageCar extends TdVehicle
+    placeable;
+
+var() float ChaseDistance;
+var() Vector ChasePivot;     // Where the camera orbits, in the car's frame: its middle, raised
+
+// TdVehicle's camera starts at the seat's camera socket and this mesh has none (it would sit at the world's origin):
+// a chase camera behind and above the car, looking where the driver looks, pulled in when a wall is in the way.
+simulated function bool CalcCamera(float DeltaTime, out Vector out_CamLoc, out Rotator out_CamRot, out float out_FOV)
+{
+    local Vector Pivot, Desired, HitLocation, HitNormal;
+
+    out_CamRot = Controller != None ? Controller.Rotation : Rotation;
+    Pivot = Location + (ChasePivot >> Rotation);
+    Desired = Pivot - Vector(out_CamRot) * ChaseDistance;
+    if (Trace(HitLocation, HitNormal, Desired, Pivot, false, vect(12, 12, 12)) != None)
+        Desired = HitLocation;
+    out_CamLoc = Desired;
+    return true;
+}
+
+defaultproperties
+{
+    Begin Object Name=SVehicleMesh
+        SkeletalMesh=SkeletalMesh'VH_NYC_PoliceVehicles.SK_NYC_PoliceCar_01'
+        PhysicsAsset=PhysicsAsset'VH_NYC_PoliceVehicles.PH_NYC_PoliceCar_01_Physics'
+    End Object
+
+    Begin Object Class=TdVehicleSimCar Name=SimObject
+        WheelSuspensionStiffness=100.0
+        WheelSuspensionDamping=3.0
+        WheelSuspensionBias=0.1
+        ChassisTorqueScale=0.0
+        MaxBrakeTorque=5.0
+        StopThreshold=100.0
+        MaxSteerAngleCurve=(Points=((InVal=0.0,OutVal=40.0),(InVal=600.0,OutVal=15.0),(InVal=1100.0,OutVal=8.0)))
+        SteerSpeed=110.0
+        LSDFactor=0.0
+        TorqueVSpeedCurve=(Points=((InVal=-600.0,OutVal=0.0),(InVal=-300.0,OutVal=80.0),(InVal=0.0,OutVal=130.0),(InVal=950.0,OutVal=130.0),(InVal=1050.0,OutVal=10.0),(InVal=1150.0,OutVal=0.0)))
+        EngineRPMCurve=(Points=((InVal=-500.0,OutVal=2500.0),(InVal=0.0,OutVal=500.0),(InVal=1100.0,OutVal=5000.0)))
+        EngineBrakeFactor=0.025
+        ThrottleSpeed=0.2
+        WheelInertia=0.2
+        bClampedFrictionModel=true
+        WheelLongExtremumSlip=0.1
+        WheelLongExtremumValue=1.0
+        WheelLongAsymptoteSlip=2.0
+        WheelLongAsymptoteValue=0.6
+        WheelLatExtremumSlip=0.35
+        WheelLatExtremumValue=0.9
+        WheelLatAsymptoteSlip=1.4
+        WheelLatAsymptoteValue=0.9
+    End Object
+    SimObj=SimObject
+    Components.Add(SimObject)
+
+    // The tyres measure 82.6 units across (their vertices in the mesh): radius 41
+    Begin Object Class=SVehicleWheel Name=RLWheel
+        BoneName="R_L_Tire"
+        WheelRadius=41.0
+        SuspensionTravel=30.0
+        bPoweredWheel=true
+        Side=SIDE_Left
+        LongSlipFactor=2.0
+        LatSlipFactor=2.75
+        HandbrakeLongSlipFactor=0.7
+        HandbrakeLatSlipFactor=0.3
+        ParkedSlipFactor=10.0
+    End Object
+    Wheels(0)=RLWheel
+
+    Begin Object Class=SVehicleWheel Name=RRWheel
+        BoneName="R_R_Tire"
+        WheelRadius=41.0
+        SuspensionTravel=30.0
+        bPoweredWheel=true
+        Side=SIDE_Right
+        LongSlipFactor=2.0
+        LatSlipFactor=2.75
+        HandbrakeLongSlipFactor=0.7
+        HandbrakeLatSlipFactor=0.3
+        ParkedSlipFactor=10.0
+    End Object
+    Wheels(1)=RRWheel
+
+    Begin Object Class=SVehicleWheel Name=FLWheel
+        BoneName="F_L_Tire"
+        WheelRadius=41.0
+        SuspensionTravel=30.0
+        bPoweredWheel=true
+        SteerFactor=1.0
+        Side=SIDE_Left
+        LongSlipFactor=2.0
+        LatSlipFactor=3.0
+        HandbrakeLongSlipFactor=0.8
+        HandbrakeLatSlipFactor=0.8
+        ParkedSlipFactor=10.0
+    End Object
+    Wheels(2)=FLWheel
+
+    Begin Object Class=SVehicleWheel Name=FRWheel
+        BoneName="F_R_Tire"
+        WheelRadius=41.0
+        SuspensionTravel=30.0
+        bPoweredWheel=true
+        SteerFactor=1.0
+        Side=SIDE_Right
+        LongSlipFactor=2.0
+        LatSlipFactor=3.0
+        HandbrakeLongSlipFactor=0.8
+        HandbrakeLatSlipFactor=0.8
+        ParkedSlipFactor=10.0
+    End Object
+    Wheels(3)=FRWheel
+
+    Seats(0)=(CameraOffset=0.0)
+    bDriverIsVisible=false
+    COMOffset=(X=0.0,Y=0.0,Z=-30.0)
+    UprightLiftStrength=280.0
+    UprightTorqueStrength=500.0
+    UprightTime=1.25
+    MaxSpeed=2500.0
+    ChaseDistance=650.0
+    ChasePivot=(X=176.0,Y=0.0,Z=200.0)
+    // The mesh's RotOrigin turns its long axis onto the actor's X: the body runs from X=-127 to X=479 (nose), 263 wide.
+    // The actor's own origin is near the rear axle, so Vehicle.FindAutoExit's spots (a pawn's radius from the origin)
+    // would all be inside the body: getting out tries these instead, beside the doors, then behind, then in front.
+    ExitPositions(0)=(X=200.0,Y=-230.0,Z=60.0)
+    ExitPositions(1)=(X=200.0,Y=230.0,Z=60.0)
+    ExitPositions(2)=(X=-260.0,Y=0.0,Z=60.0)
+    ExitPositions(3)=(X=620.0,Y=0.0,Z=60.0)
+    bNoDelete=false
+}

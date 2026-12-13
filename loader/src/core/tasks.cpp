@@ -1,5 +1,6 @@
 #include "core/tasks.h"
 
+#include <TaskScheduler.h>
 #include <spdlog/spdlog.h>
 
 #include <Windows.h>
@@ -32,6 +33,7 @@ namespace tasks
 			std::uint64_t completed = 0, failed = 0, cancelled = 0;
 			double totalMs = 0.0, longestMs = 0.0;
 			std::string longest;
+			std::unique_ptr<enki::TaskScheduler> enkiScheduler;
 		};
 
 		Pool& P()
@@ -127,6 +129,10 @@ namespace tasks
 		p.stopping = false;
 		p.running = true;
 		for (int i = 0; i < workers; ++i) p.workers.emplace_back(Worker, i);
+		enki::TaskSchedulerConfig cfg;
+		cfg.numTaskThreadsToCreate = static_cast<std::uint32_t>(workers);
+		p.enkiScheduler = std::make_unique<enki::TaskScheduler>();
+		p.enkiScheduler->Initialize(cfg);
 		SetDispatcher(On::Worker, [](std::function<void()> fn) { Run(std::move(fn), {Priority::Normal, "continuation"}); });
 	}
 
@@ -134,16 +140,19 @@ namespace tasks
 	{
 		Pool& p = P();
 		std::vector<Job> dropped;
+		std::unique_ptr<enki::TaskScheduler> enkiToStop;
 		{
 			std::lock_guard<std::mutex> l(p.lock);
 			if (!p.running) return;
 			p.stopping = true;
+			enkiToStop = std::move(p.enkiScheduler);
 			for (detail::State* s : p.active) s->cancel = true;		// Running tasks see Cancelled() and may stop early
 			for (auto& q : p.queues) {
 				for (Job& j : q) dropped.push_back(std::move(j));
 				q.clear();
 			}
 		}
+		if (enkiToStop) enkiToStop->WaitforAllAndShutdown();
 		p.wake.notify_all();
 		for (std::thread& t : p.workers)
 			if (t.joinable()) t.join();
@@ -157,6 +166,28 @@ namespace tasks
 			j.state->status = Status::Cancelled;
 			j.state->done.notify_all();
 		}
+	}
+
+	void ParallelFor(std::uint32_t count, std::uint32_t minRange,
+	                 const std::function<void(std::uint32_t start, std::uint32_t end, std::uint32_t threadNum)>& fn)
+	{
+		if (count == 0 || !fn) return;
+		enki::TaskScheduler* ts = nullptr;
+		{
+			Pool& p = P();
+			std::lock_guard<std::mutex> l(p.lock);
+			if (p.running && !p.stopping) ts = p.enkiScheduler.get();
+		}
+		if (!ts) {
+			fn(0, count, 0);
+			return;
+		}
+		enki::TaskSet set(count, [&](enki::TaskSetPartition range, std::uint32_t threadNum) {
+			fn(range.start, range.end, threadNum);
+		});
+		set.m_MinRange = std::max<std::uint32_t>(1, minRange);
+		ts->AddTaskSetToPipe(&set);
+		ts->WaitforTask(&set);
 	}
 
 	bool Running()

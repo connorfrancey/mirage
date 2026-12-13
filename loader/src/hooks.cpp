@@ -3,11 +3,13 @@
 #include "font.h"
 #include "core/profile.h"
 #include "core/clock.h"
+#include "core/imgui/imgui_heap.h"
 #if !MIRAGE_MINIMAL
 #include "core/hardware.h"
 #include "core/module.h"
 #endif
 #if MIRAGE_GAME
+#include "render/d3d9_stats.h"
 #include "render/debug_renderer.h"
 #include "render/postfx.h"
 #endif
@@ -48,12 +50,14 @@ namespace
 {
     using EndScene_t = HRESULT(WINAPI*)(IDirect3DDevice9 *);
     using Reset_t = HRESULT(WINAPI*)(IDirect3DDevice9 *, D3DPRESENT_PARAMETERS *);
+    using Present_t = HRESULT(WINAPI*)(IDirect3DDevice9 *, const RECT *, const RECT *, HWND, const RGNDATA *);
     using StretchRect_t = HRESULT(WINAPI*)(IDirect3DDevice9 *, IDirect3DSurface9 *, const RECT *, IDirect3DSurface9 *,
                                            const RECT *, D3DTEXTUREFILTERTYPE);
     using SetVertexShaderConstantF_t = HRESULT(WINAPI*)(IDirect3DDevice9 *, UINT, const float *, UINT);
 
     EndScene_t oEndScene = nullptr;
     Reset_t oReset = nullptr;
+    Present_t oPresent = nullptr;
 #if MIRAGE_GAME
     StretchRect_t oStretchRect = nullptr;
     SetVertexShaderConstantF_t oSetVertexShaderConstantF = nullptr;
@@ -67,6 +71,10 @@ namespace
     IDirect3DDevice9 *g_device = nullptr;
     std::mutex g_frameMutex; // one ImGui frame at a time (EndScene, or a stalled frame)
     std::atomic<bool> g_capture{false}; // copy every frame into g_lastFrame
+    std::atomic<bool> g_headlessMode{false};
+    std::atomic<unsigned> g_headlessWidth{0};
+    std::atomic<unsigned> g_headlessHeight{0};
+    std::atomic<unsigned> g_headlessMsaa{0};
     IDirect3DSurface9 *g_lastFrame = nullptr;
     unsigned g_stallSeen = 0; // EndScene count at the last DrawWhileStalled call
     // Set on the thread drawing a stalled frame. Overlays (Steam's, or whatever else hooks the device) draw inside
@@ -232,10 +240,33 @@ namespace
     PeekMessageW_t oPeekMessageW = nullptr;
     PeekMessageA_t oPeekMessageA = nullptr;
 
-    // Fresh key press: "press a key to bind", the menu toggle, module hotkeys. True if the key was consumed.
-    bool OnKeyDown(WPARAM wp)
+    // Fresh key press: "press a key to bind", the menu toggle, F11 windowed/fullscreen toggle, Alt+F4 close, module hotkeys.
+    bool OnKeyDown(WPARAM wp, bool altHeld = false)
     {
+        if (altHeld && wp == VK_F4)
+        {
+            HOOKS_LOG(info, "Alt+F4 pressed: closing game window");
+            if (g_hwnd) PostMessageW(g_hwnd, WM_CLOSE, 0, 0);
+            else PostQuitMessage(0);
+            return true;
+        }
         if (gui::CaptureKey(static_cast<int>(wp))) return true;
+        if (wp == VK_F11 && !(gui::visible && ImGui::GetCurrentContext() && ImGui::GetIO().WantTextInput))
+        {
+            static bool s_windowed = false;
+            s_windowed = !s_windowed;
+            const int deskW = GetSystemMetrics(SM_CXSCREEN);
+            const int deskH = GetSystemMetrics(SM_CYSCREEN);
+            HOOKS_LOG(info, "F11 pressed: switching to {}", s_windowed ? "windowed" : "fullscreen");
+#if MIRAGE_GAME
+            const std::string cmd = s_windowed
+                                        ? "setres 1280x720w"
+                                        : ("setres " + std::to_string(deskW > 0 ? deskW : 1920) + "x" +
+                                           std::to_string(deskH > 0 ? deskH : 1080) + "f");
+            game::RunOnGameThread([cmd] { game::ConsoleCommand(cmd); });
+#endif
+            return true;
+        }
         if (wp == VK_INSERT)
         {
             gui::visible = !gui::visible;
@@ -287,10 +318,18 @@ namespace
 
         ImGui_ImplWin32_WndProcHandler(msg->hwnd, msg->message, msg->wParam, msg->lParam);
 
+        // Never swallow Alt+F4 or Alt+Tab even while the menu is open.
+        const bool altHeld = (msg->message == WM_SYSKEYDOWN) || ((GetAsyncKeyState(VK_MENU) & 0x8000) != 0);
+        if (msg->message == WM_SYSKEYDOWN && (msg->wParam == VK_F4 || msg->wParam == VK_TAB))
+        {
+            if (msg->wParam == VK_F4 && !(msg->lParam & (1 << 30))) OnKeyDown(VK_F4, true);
+            return ret;
+        }
+
         // Fresh presses; WM_SYSKEYDOWN: with Alt held, and F10
         if ((msg->message == WM_KEYDOWN || msg->message == WM_SYSKEYDOWN) && !(msg->lParam & (1 << 30)))
         {
-            OnKeyDown(msg->wParam);
+            OnKeyDown(msg->wParam, altHeld);
         }
         if (IsBlockedWhileMenuOpen(msg->message))
         {
@@ -319,11 +358,27 @@ namespace
 
     LRESULT CALLBACK HookedWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     {
+        if (g_headlessMode.load(std::memory_order_relaxed))
+        {
+            if (msg == WM_WINDOWPOSCHANGING && lp)
+            {
+                auto *pos = reinterpret_cast<WINDOWPOS *>(lp);
+                pos->x = -32000;
+                pos->y = -32000;
+                pos->cx = 320;
+                pos->cy = 240;
+                pos->flags = (pos->flags & ~SWP_SHOWWINDOW) | SWP_NOACTIVATE | SWP_NOZORDER;
+            } else if (msg == WM_NCACTIVATE && wp)
+            {
+                return 0;
+            }
+        }
         // Messages that did not come through PeekMessage (or arrive while the menu is closed) end up here.
         // Fresh key presses only (bit 30 = auto-repeat). WM_SYSKEYDOWN: with Alt held, and F10
         if ((msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) && !(lp & (1 << 30)))
         {
-            if (OnKeyDown(wp)) return 0;
+            const bool altHeld = (msg == WM_SYSKEYDOWN) || ((GetAsyncKeyState(VK_MENU) & 0x8000) != 0);
+            if (OnKeyDown(wp, altHeld)) return 0;
         }
 
         if (gui::visible)
@@ -417,6 +472,7 @@ namespace
             HOOKS_LOG(error, "The game's device has no focus window: the menu will get no input");
 
         IMGUI_CHECKVERSION();
+        mirage::imgui_heap::Install(); // Before any ImGui allocation: the menu's allocations go to their own heap
         ImGui::CreateContext();
         static const std::string iniPath = (paths::Dir() / "Mirage.ini").string();
         ImGui::GetIO().IniFilename = iniPath.c_str(); // Remembers window positions (and docked layouts)
@@ -479,6 +535,9 @@ namespace
     {
         PROF_THREAD("Render thread");
         PROF_ZONE("Menu frame");
+        static bool wasVisible = true;
+        if (wasVisible && !gui::visible) mirage::imgui_heap::Compact(); // Closed: give the menu's freed pages back
+        wasVisible = gui::visible;
         ImGui_ImplDX9_NewFrame();
         ImGui_ImplWin32_NewFrame();
         // The frame time from the menu's own clock, not the backend's: once a TAS session turns the rendering thread off,
@@ -559,6 +618,7 @@ namespace
     {
 #if MIRAGE_GAME
         debugrender::OnLostDevice();
+        render::d3d9_stats::OnLostDevice();
 #endif
         if (g_imguiReady) ImGui_ImplDX9_InvalidateDeviceObjects();
 #if MIRAGE_GAME
@@ -572,6 +632,35 @@ namespace
     std::mutex g_deviceCallbacksMutex;
     std::vector<void (*)(IDirect3DDevice9 *)> g_onDevice; // run once at the next EndScene
     std::vector<void (*)()> g_onBeforeReset;
+    std::atomic<void (*)(IDirect3DDevice9 *)> g_frameCapture{nullptr};
+
+    // Keeps the game window completely invisible (0% alpha, no taskbar button, offscreen) while remaining
+    // WS_VISIBLE so D3D9 never returns D3DERR_DEVICELOST and continues rendering into the 4K backbuffer.
+    // Called from EndScene (render thread), so we check current state first and use SWP_ASYNCWINDOWPOS
+    // to avoid cross-thread SendMessage deadlocks with the game thread's render-fence wait.
+    void EnforceHeadlessWindow(HWND hwnd)
+    {
+        if (!hwnd || !g_headlessMode.load(std::memory_order_relaxed)) return;
+        const LONG_PTR curStyle = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        const LONG_PTR wantStyle = (curStyle & ~(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZE | WS_MAXIMIZE)) |
+                                   WS_POPUP | WS_VISIBLE;
+        const LONG_PTR curEx = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        const LONG_PTR wantEx = (curEx & ~WS_EX_APPWINDOW) |
+                                WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED;
+        RECT rc{};
+        GetWindowRect(hwnd, &rc);
+        const bool styleChanged = (curStyle != wantStyle) || (curEx != wantEx);
+        const bool posChanged = (rc.left > -16000 || rc.top > -16000 || (rc.right - rc.left) > 400);
+        if (!styleChanged && !posChanged) return;
+
+        if (curStyle != wantStyle) SetWindowLongPtrW(hwnd, GWL_STYLE, wantStyle);
+        if (curEx != wantEx) SetWindowLongPtrW(hwnd, GWL_EXSTYLE, wantEx);
+        if (styleChanged) SetLayeredWindowAttributes(hwnd, 0, 0, LWA_ALPHA);
+        // Keep the invisible HWND tiny (320x240) and offscreen: D3D9's BackBufferWidth/Height is independent of HWND size.
+        SetWindowPos(hwnd, HWND_BOTTOM, -32000, -32000, 320, 240,
+                     SWP_NOACTIVATE | SWP_NOSENDCHANGING | SWP_ASYNCWINDOWPOS |
+                         (styleChanged ? SWP_FRAMECHANGED : 0));
+    }
 
     void RunDeviceCallbacks(IDirect3DDevice9 *dev)
     {
@@ -592,6 +681,8 @@ namespace
                   GetCurrentThreadId());
         std::lock_guard lock(g_frameMutex);
         if (!g_imguiReady) InitImGui(dev);
+        if (g_headlessMode.load(std::memory_order_relaxed) && g_hwnd)
+            EnforceHeadlessWindow(g_hwnd);
         g_device = dev;
         RunDeviceCallbacks(dev);
 
@@ -632,12 +723,22 @@ namespace
         debugrender::BeginFrame(dev); // Matrices for this frame (labels use them too)
         debugrender::Render(dev); // Overlay path, when the in-scene pass did not draw
 #endif
-        DrawMenu();
+        if (const auto cap = g_frameCapture.load(std::memory_order_acquire)) cap(dev);
+        if (!g_headlessMode.load(std::memory_order_relaxed)) DrawMenu();
 #if MIRAGE_GAME
         debugrender::EndFrame();
+        render::d3d9_stats::OnEndScene(dev);
 #endif
 
         return oEndScene(dev);
+    }
+
+    HRESULT WINAPI HookedPresent(IDirect3DDevice9 *dev, const RECT *src, const RECT *dst, HWND overrideWnd,
+                                 const RGNDATA *dirty)
+    {
+        // In headless render mode, never present to the screen: EndScene already captured the backbuffer to FFmpeg.
+        if (g_headlessMode.load(std::memory_order_relaxed)) return D3D_OK;
+        return oPresent(dev, src, dst, overrideWnd, dirty);
     }
 
     HRESULT WINAPI HookedReset(IDirect3DDevice9 *dev, D3DPRESENT_PARAMETERS *pp)
@@ -653,6 +754,7 @@ namespace
 #if MIRAGE_GAME
         debugrender::OnLostDevice();
         postfx::OnLostDevice();
+        render::d3d9_stats::OnLostDevice();
 #endif
         if (g_imguiReady) ImGui_ImplDX9_InvalidateDeviceObjects();
         if (t_stalledDraw)
@@ -663,6 +765,22 @@ namespace
             std::lock_guard lock(g_frameMutex);
             ReleaseLastFrame(); // D3DPOOL_DEFAULT: must be gone before Reset
         }
+        if (pp && g_headlessMode.load(std::memory_order_relaxed))
+        {
+            const unsigned w = g_headlessWidth.load(std::memory_order_relaxed);
+            const unsigned h = g_headlessHeight.load(std::memory_order_relaxed);
+            const unsigned msaa = g_headlessMsaa.load(std::memory_order_relaxed);
+            pp->Windowed = TRUE;
+            pp->FullScreen_RefreshRateInHz = 0;
+            pp->PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+            if (w > 0 && h > 0)
+            {
+                pp->BackBufferWidth = w;
+                pp->BackBufferHeight = h;
+            }
+            if (msaa <= 16)
+                pp->MultiSampleType = static_cast<D3DMULTISAMPLE_TYPE>(msaa);
+        }
         HRESULT hr = oReset(dev, pp);
 #if HOOKS_DIAG
         if (pp)
@@ -670,6 +788,8 @@ namespace
                   pp->Windowed ? "windowed" : "exclusive fullscreen", static_cast<unsigned long>(hr), HResultName(hr));
 #endif
         if (SUCCEEDED(hr) && g_imguiReady) ImGui_ImplDX9_CreateDeviceObjects();
+        if (SUCCEEDED(hr) && g_headlessMode.load(std::memory_order_relaxed) && g_hwnd)
+            EnforceHeadlessWindow(g_hwnd);
         return hr;
     }
 
@@ -828,7 +948,7 @@ bool hooks::Install()
         return false;
     }
 
-    constexpr int kReset = 16, kEndScene = 42;
+    constexpr int kReset = 16, kPresent = 17, kEndScene = 42;
 #if MIRAGE_GAME
     constexpr int kStretchRect = 34, kSetVertexShaderConstantF = 94;
 #endif
@@ -862,6 +982,8 @@ bool hooks::Install()
         hooking::Shutdown();
         return false;
     }
+    if (!(st = make(vt[kPresent], &HookedPresent, &oPresent, "D3D9 Present")))
+        HOOKS_LOG(warn, "Hooking Present failed ({}): headless mode will still present to hidden window", st.error);
 
 #if MIRAGE_GAME
     // Optional: only the collision view's in-scene drawing needs it (it falls back to an overlay).
@@ -975,8 +1097,25 @@ void hooks::OnBeforeReset(void (*fn)())
     g_onBeforeReset.push_back(fn);
 }
 
+void hooks::SetFrameCapture(void (*fn)(IDirect3DDevice9 *))
+{
+    g_frameCapture.store(fn, std::memory_order_release);
+}
+
+void hooks::SetHeadlessMode(bool on, unsigned width, unsigned height, unsigned msaa)
+{
+    g_headlessWidth.store(width, std::memory_order_relaxed);
+    g_headlessHeight.store(height, std::memory_order_relaxed);
+    g_headlessMsaa.store(msaa, std::memory_order_relaxed);
+    g_headlessMode.store(on, std::memory_order_release);
+    if (on && g_hwnd)
+        EnforceHeadlessWindow(g_hwnd);
+}
+
 void hooks::Uninstall()
 {
+    g_frameCapture.store(nullptr, std::memory_order_release);
+    g_headlessMode.store(false, std::memory_order_release);
     // The menu's D3D objects go first, on the render thread (see g_releaseRequested). If no frame comes (minimized, a
     // lost device), they are released here as before.
 #if MIRAGE_GAME
@@ -990,6 +1129,12 @@ void hooks::Uninstall()
         HOOKS_LOG(info, "Released the menu's D3D objects on the render thread");
     hooking::DisableAll();
     Sleep(250); // Let in-flight hooked calls drain
+#if MIRAGE_GAME
+    // The engine tick's detour can run far longer than that (its callbacks, the game-thread queue): a tick still inside
+    // it when the trampolines are freed below returns into freed memory (the unload crash at the trampoline's address)
+    if (!game::WaitTickIdle(5.0))
+        HOOKS_LOG(warn, "The engine tick is still inside Mirage's tick hook after 5 s: freeing the hooks anyway");
+#endif
     {
         std::lock_guard lock(g_renderQueueMutex);
         g_renderQueue.clear(); // Never runs now: the closures may point into modules that are about to go away
@@ -1008,6 +1153,7 @@ void hooks::Uninstall()
         ImGui_ImplDX9_Shutdown();
         ImGui_ImplWin32_Shutdown();
         ImGui::DestroyContext();
+        mirage::imgui_heap::Shutdown(); // After the context: nothing of ImGui's is left to free
         g_imguiReady = false;
     }
     hooking::Shutdown();

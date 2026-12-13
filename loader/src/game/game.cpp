@@ -42,6 +42,7 @@ namespace {
     std::atomic<bool> g_inputApplied{false};    // We currently own the controller's bIgnoreLookInput
     bool g_prevIgnoreLook = false;
     std::atomic<unsigned long long> g_ticks{0};
+    std::atomic<int> g_inTick{0};               // Threads inside TickHook (game::WaitTickIdle)
     std::atomic<bool> g_hasPawn{false};
     std::atomic<int> g_health{0}, g_maxHealth{0};
     std::atomic<void*> g_playerPawn{nullptr};   // For hooks that run for every pawn: is this the player?
@@ -321,6 +322,12 @@ namespace {
 
     void __fastcall TickHook(float* scales, void* /*edx*/, int arg, float delta)
     {
+        // Counted until this returns: oTick is a trampoline the unload frees, so it waits for this to be 0
+        struct InTick
+        {
+            InTick() { ++g_inTick; }
+            ~InTick() { --g_inTick; }
+        } inTick;
         ++g_ticks;
         if (!g_loading)
         {
@@ -639,6 +646,17 @@ void game::Shutdown()
     g_blockInput = false;       // Let the tick hook hand the controller its look input back
     for (int i = 0; i < 40 && g_inputApplied; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
     g_ready = false;
+}
+
+bool game::WaitTickIdle(double seconds)
+{
+    const auto end = std::chrono::steady_clock::now() + std::chrono::duration<double>(seconds);
+    while (g_inTick.load() > 0)
+    {
+        if (std::chrono::steady_clock::now() >= end) return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    return true;
 }
 
 void game::SetInputBlocked(bool blocked)

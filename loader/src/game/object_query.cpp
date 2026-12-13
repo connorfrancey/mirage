@@ -4,18 +4,19 @@
 #include "core/cache/cache_evict.h"
 #include "core/cache/cache_sched.h"
 #include "core/clock.h"
+#include "core/profile.h"
 #include "core/scheduler.h"
 #include "game/game.h"
 #include "game/object_ref.h"
 #include "game/uobject.h"
 #include "runtime/mem/heap.h"
 
+#include <ankerl/unordered_dense.h>
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
 #include <cctype>
 #include <string>
-#include <unordered_map>
 
 namespace game
 {
@@ -25,11 +26,17 @@ namespace game
 
 		struct Index
 		{
-			std::unordered_map<Classes::UClass*, Slots> byClass;
-			std::unordered_map<std::int32_t, Slots> byName;		// FName index (the base name, any number)
+			ankerl::unordered_dense::map<Classes::UClass*, Slots> byClass;
+			ankerl::unordered_dense::map<std::int32_t, Slots> byName;	// FName index (the base name, any number)
 			std::size_t scanned = 0;							// Slots [0, scanned) are in it
 			std::uint32_t levelEpoch = 0;
 			bool complete = false;
+
+			void ReserveLike(const Index& prev)
+			{
+				if (!prev.byClass.empty()) byClass.reserve(prev.byClass.size());
+				if (!prev.byName.empty()) byName.reserve(prev.byName.size());
+			}
 
 			void Add(std::uint32_t slot, Classes::UObject* o)
 			{
@@ -38,9 +45,10 @@ namespace game
 			}
 			std::size_t Bytes() const
 			{
-				std::size_t n = 0;
-				for (const auto& [k, v] : byClass) n += v.size() * 4 + 48;
-				for (const auto& [k, v] : byName) n += v.size() * 4 + 48;
+				std::size_t n = byClass.bucket_count() * sizeof(std::pair<Classes::UClass*, Slots>) +
+								byName.bucket_count() * sizeof(std::pair<std::int32_t, Slots>);
+				for (const auto& [k, v] : byClass) n += v.capacity() * sizeof(std::uint32_t);
+				for (const auto& [k, v] : byName) n += v.capacity() * sizeof(std::uint32_t);
 				return n;
 			}
 		};
@@ -73,6 +81,7 @@ namespace game
 		// Scans slots into `index` until `budgetMs` is spent (0: to the end). True when it got to the end.
 		bool Scan(Index& index, double budgetMs)
 		{
+			PROF_ZONE("object_query::Scan");
 			const auto& objects = Objects();
 			const clk::Ticks start = clk::Now(), limit = clk::FromSeconds(budgetMs / 1000.0);
 			const std::size_t n = objects.Num();
@@ -101,10 +110,14 @@ namespace game
 		// One slice of the next pass (the maintenance job). True when a pass was completed.
 		bool Step(double budgetMs)
 		{
+			PROF_ZONE("object_query::Step");
 			static const auto kTag = mirage::mem::RegisterTag("Object index");
 			mirage::mem::TagScope tag(kTag);
 			State& s = S();
-			if (s.next.scanned == 0) s.next.levelEpoch = cache::LevelEpoch();
+			if (s.next.scanned == 0) {
+				s.next.levelEpoch = cache::LevelEpoch();
+				s.next.ReserveLike(s.current);
+			}
 			if (s.next.levelEpoch != cache::LevelEpoch()) {	// A level load meanwhile: start over
 				s.next = Index{};
 				s.passTicks = 0.0;
@@ -243,7 +256,7 @@ namespace game
 		{
 			std::uint32_t tick = ~0u;
 			std::vector<Classes::AActor*> all;		// Every actor of the levels in play, this tick
-			std::unordered_map<Classes::UClass*, std::vector<Classes::AActor*>> byClass;
+			ankerl::unordered_dense::map<Classes::UClass*, std::vector<Classes::AActor*>> byClass;
 		};
 		ActorCache& Actors()
 		{

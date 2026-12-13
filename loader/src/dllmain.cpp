@@ -19,6 +19,7 @@
 #include "core/devmode.h"
 #include "core/events.h"
 #include "core/tasks.h"
+#include "companion/companion.h"
 #include "test_mode.h"
 #include "unload.h"
 #if MIRAGE_GAME
@@ -28,6 +29,7 @@
 #include "runtime/content/content.h"
 #include "runtime/engine/detours.h"
 #include "runtime/engine/fhooks.h"
+#include "runtime/engine/gc_monitor.h"
 #include "runtime/classes.h"
 #include "runtime/kismet/kismet.h"
 #include "runtime/kismet/kismet_layers.h"
@@ -60,6 +62,10 @@
 #if MIRAGE_FEATURE_INPUT
 #include "tas/engine.h"
 #include "tas/input_monitor.h"
+#include "tas/render_capture.h"
+#endif
+#if MIRAGE_FEATURE_TAS
+#include "tas/tas.h"
 #endif
 #include "theme.h"
 
@@ -94,8 +100,13 @@ static void Run(HMODULE module)
     });
     unload::Requested(); // Creates the unload event before anything can go wrong
     const bool selfTest = selftest::Requested(); // `selftest` file next to the DLL: see selftest.h
+#if MIRAGE_FEATURE_INPUT
+    const bool tasRender = !selfTest && tas::render::Requested(); // `tas-render.json` next to the DLL
+#else
+    const bool tasRender = false;
+#endif
     if (selfTest) diag::LogGameCrashesUntil(~0ull); // Every crash, the game's too, with its stack
-    if (selfTest) config::SetAutoSave(false); // The test changes settings: never into the player's config
+    if (selfTest || tasRender) config::SetAutoSave(false); // Never pollute the player's config during automated runs
 
     STARTUP_STEP(clk::Init()); // Before anything measures time (scheduler, caches)
     prof::Start(); // Tracy builds only: profiler threads (stopped after the hooks are gone)
@@ -119,6 +130,7 @@ static void Run(HMODULE module)
     STARTUP_STEP(sched::Init()); // Run order of the modules' OnTick
 
     const bool installed = STARTUP_STEP(hooks::Install());
+    STARTUP_STEP(mirage::companion::Start(paths::Dir())); // Optional: the game runs the same without MirageCompanion.exe
 #if MIRAGE_GAME
     // Package opens are followed from now on (a package keeps the file it first got: runtime/content/file_redirect.h), before
     // the engine-phase mods turn their content on
@@ -165,6 +177,7 @@ static void Run(HMODULE module)
         {
             mirage::classes::Prepare(); // Mods' classes (step 12): the engine's loader found on a worker
             mirage::maps::Install(); // Mods' maps in the level select (step 13): the config lookup hooked
+            mirage::gc::Install(); // Read-only UE3 garbage collection timing (low frequency, zero per-frame cost)
             game::RunOnGameThread([] { crashhandler::symbols::Refresh(); }); // The crash handler's engine names
             mirage::mods::game_api::WireChanges(); // Mods' transactions (step 15) write through the runtime's writer
             // The world phase's mods load on the first tick after a level has loaded
@@ -194,29 +207,31 @@ static void Run(HMODULE module)
             });
             game::OnTick([](float seconds)
             {
+                PROF_THREAD("Game thread");
+                PROF_ZONE("Mirage::OnTick");
                 mirage::hang::BeatGame();
                 if (levelLoaded && !worldLoaded.exchange(true)) mirage::mods::LoadPhase(mirage::mods::Phase::World);
                 // The start got through once a level with a player is up; the main menu is one (it loads before the
                 // level-load hook is in, so waiting for a level load would count quitting from the menu as a failed start)
                 if (!startFinished && game::Pawn() && !startFinished.exchange(true))
                     mirage::mods::StartupFinished(); // No safe mode next time
-                mirage::actions::Tick(); // Mods' input actions the engine got since the last tick (step 8)
-                mirage::mods::DispatchTick(seconds);
-                mirage::world_events::Tick(); // Actors added and removed, levels streamed, restarts (step 14)
-                mirage::layers::Tick(); // Mods' level additions: spawned, respawned at restarts, removed
-                mirage::kismet_layers::Tick(); // Mods' Kismet layers: applied at level loads, undone at unload
-                mirage::kismet_trace::Tick(); // The Kismet execution trace (nothing while no mod has it on)
-                mirage::triggers::Tick(); // Mods' triggers: stay callbacks, gone ones dropped
-                mirage::pieces::Tick(); // Mods' swing poles and ziplines: the player near one gets it
-                mirage::movers::Tick(); // Mods' moving platforms: moved toward where they were sent
-                mirage::moves::Tick(seconds); // Mods' own moves: in the player's pawn, enter / tick / leave callbacks
-                mirage::maps::Tick(); // Mods' maps: registered as mods load and unload
-                mirage::anim::Tick(); // Mods' animations: on the player's meshes, again for a new pawn
-                mirage::models::TickSkeletal(); // Skeletal meshes replaced in memory, once their copies are built
-                mirage::options_menu::Install(); // Mods' settings in the pause menu (hooks, once)
-                mirage::options_menu::Tick(); // ... and their page's sliders read
-                mirage::routes::Tick(seconds); // Time-trial routes: the run in progress
-                modules::Tick();
+                { PROF_ZONE("actions::Tick"); mirage::actions::Tick(); }
+                { PROF_ZONE("mods::DispatchTick"); mirage::mods::DispatchTick(seconds); }
+                { PROF_ZONE("world_events::Tick"); mirage::world_events::Tick(); }
+                { PROF_ZONE("layers::Tick"); mirage::layers::Tick(); }
+                { PROF_ZONE("kismet_layers::Tick"); mirage::kismet_layers::Tick(); }
+                { PROF_ZONE("kismet_trace::Tick"); mirage::kismet_trace::Tick(); }
+                { PROF_ZONE("triggers::Tick"); mirage::triggers::Tick(); }
+                { PROF_ZONE("pieces::Tick"); mirage::pieces::Tick(); }
+                { PROF_ZONE("movers::Tick"); mirage::movers::Tick(); }
+                { PROF_ZONE("moves::Tick"); mirage::moves::Tick(seconds); }
+                { PROF_ZONE("maps::Tick"); mirage::maps::Tick(); }
+                { PROF_ZONE("anim::Tick"); mirage::anim::Tick(); }
+                { PROF_ZONE("models::TickSkeletal"); mirage::models::TickSkeletal(); }
+                { PROF_ZONE("options_menu::Tick"); mirage::options_menu::Install(); mirage::options_menu::Tick(); }
+                { PROF_ZONE("routes::Tick"); mirage::routes::Tick(seconds); }
+                { PROF_ZONE("modules::Tick"); modules::Tick(); }
+                PROF_FRAME_NAMED("EngineTick");
             });
             // The mods' other events: deaths, the player's move state, keys
             game::OnPlayerDeath([](bool after) { mirage::mods::DispatchDeath(after); });
@@ -247,7 +262,13 @@ static void Run(HMODULE module)
             // The engine's input, seen (mods' input state) and injected (the self-test's key presses)
             if (!STARTUP_STEP(tas::engine::Init()) || !tas::input::Install())
                 spdlog::warn("Input hooks unavailable: their patterns were not found");
-            else mirage::actions::Install(); // Mods' input actions (mod.toml [actions.<name>])
+            else
+            {
+                mirage::actions::Install(); // Mods' input actions (mod.toml [actions.<name>])
+#if MIRAGE_FEATURE_TAS
+                STARTUP_STEP(tas::Init());
+#endif
+            }
 #endif
         } else
         {
@@ -266,7 +287,10 @@ static void Run(HMODULE module)
         const ULONGLONG installedAt = GetTickCount64();
         bool warnedNoFrames = false;
         if (selfTest) selftest::Run(); // Returns when the test is done: unload then
-        while (!selfTest && !unload::Requested())
+#if MIRAGE_FEATURE_INPUT
+        else if (tasRender) tas::render::Run(); // Headless TAS FFmpeg render: unload when done
+#endif
+        while (!selfTest && !tasRender && !unload::Requested())
         {
             Sleep(50);
             if (!warnedNoFrames && hooks::EndSceneCalls() == 0 && GetTickCount64() - installedAt > 10000)
@@ -278,6 +302,13 @@ static void Run(HMODULE module)
         }
         spdlog::info("Unload requested: unloading (EndScene ran {} times)", hooks::EndSceneCalls());
         selftest::Shutdown(); // A run started from the Test module: stopped, settings put back (needs the hooks)
+#if MIRAGE_FEATURE_TAS
+        tas::Shutdown();
+#endif
+#if MIRAGE_FEATURE_INPUT
+        tas::render::Shutdown(); // Any active FFmpeg capture pipe and surfaces closed cleanly
+        tas::engine::Shutdown(); // Virtual clock, fixed-rand and handlers restored before hooks go away
+#endif
 
 #if MIRAGE_GAME
         mirage::hang::Stop(); // Unloading stalls the threads on purpose: no hang reports for it
@@ -287,6 +318,7 @@ static void Run(HMODULE module)
 #if MIRAGE_GAME
         game::Shutdown(); // ...which we wait for before the hooks go away
 #endif
+        mirage::companion::Stop(); // The companion link: its worker joined, the companion process ended
         tasks::Stop(); // Background tasks: queued ones dropped, running ones asked to stop, workers joined
 #if MIRAGE_GAME
         mirage::mem::Stop(); // Saves what it learnt about the levels; no pressure events to mods from here

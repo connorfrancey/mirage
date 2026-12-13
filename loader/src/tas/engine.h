@@ -11,12 +11,13 @@
 //     fast the machine is. Other threads (rendering, audio, this menu) keep the real clock.
 //   - UGameViewportClient::InputKey / InputAxis: every key, button, mouse and gamepad input goes through these. Real
 //     input is handed to a filter (record, defer, or drop it) and replayed input is injected through the same calls.
-//   - The CRT's rand() state of the game thread, which is seeded at the start of a run.
+//   - GetKeyState (user32) and rand/srand (msvcr80) on the game thread for deterministic playback (including mtas demos).
 //
-// Everything here except Init/Available is game thread only.
+// Everything here except Init/Shutdown/Available is game thread only (handler setters are atomic and thread-safe).
 namespace tas::engine
 {
     bool Init(); // after game::Init(). False: a pattern is missing, no TAS
+    void Shutdown(); // restores real clock, rendering, clears handlers and releases held keys
     bool Available();
 
     bool IsGameThread();
@@ -65,6 +66,13 @@ namespace tas::engine
     // Hands an input to the engine as if it came from the keyboard/mouse/gamepad. False: the viewport isn't known yet.
     bool Inject(const RawInput &input);
 
+    // One-shot GetKeyState answer for an injected key (mtas parity: down -> 0x8000, up -> 0; cleared once read).
+    void SetPendingKeyState(int vk, bool down);
+
+    // Clears cached viewport pointers (call on level load / reset) and releases any keys still held by Inject().
+    void ResetInputTarget();
+    void ReleaseAllHeldKeys();
+
     // Sees every input the engine actually gets: real input that the filter let through, and every injected one (a TAS
     // recording's deferred input, a playback's). What the game does is what this sees. Game thread.
     using InputMonitor = void (*)(const RawInput &input);
@@ -73,6 +81,8 @@ namespace tas::engine
 
     // ---- misc -----------------------------------------------------------------------------------------------------------------
     void SeedRand(std::uint32_t seed); // the game thread's rand() state (msvcr80)
+    // Fixed return value for msvcr80!rand() on the game thread (mtas demos expect 16383).
+    void SetFixedRand(bool on, int value = 16383);
     void SetWorldRendering(bool on); // GameViewportClient.bDisableWorldRendering
     std::uint32_t GameStamp(); // PE timestamp of MirrorsEdge.exe
 } // namespace tas::engine

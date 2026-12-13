@@ -6,6 +6,9 @@
 #if MIRAGE_FEATURE_INPUT
 #include "tas/input_monitor.h"
 #endif
+#if MIRAGE_FEATURE_TAS
+#include "tas/tas.h"
+#endif
 
 #include <Windows.h>
 #include <shellapi.h>
@@ -133,7 +136,11 @@ namespace mirage::mods::io
 
     int32_t MIRAGE_CALL TasSession()
     {
-        return 0; // No TAS in the loader (kept for ABI v1)
+#if MIRAGE_FEATURE_TAS
+        return tas::SessionMode();
+#else
+        return 0;
+#endif
     }
 
     // ---- Files ----------------------------------------------------------------------------------------------------------
