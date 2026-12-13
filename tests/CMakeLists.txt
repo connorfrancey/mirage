@@ -108,7 +108,7 @@ target_include_directories(mirage_tests PRIVATE ${CMAKE_SOURCE_DIR}/loader/src $
         ${CMAKE_BINARY_DIR}/generated)   # symbols_toml.inc
 target_compile_definitions(mirage_tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
         MIRAGE_EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/examples"
-        MIRAGE_TAS_DEMOS_DIR="${CMAKE_SOURCE_DIR}/tas-demos")
+        MIRAGE_TAS_DEMOS_DIR="${CMAKE_SOURCE_DIR}/mtas-demos")
 target_link_libraries(mirage_tests PRIVATE GTest::gtest_main glm::glm-header-only zstd_compress imgui imgui_color_text_edit spdlog::spdlog toml11::toml11 MirageHook::MirageHook Zydis magic_enum::magic_enum unordered_dense::unordered_dense rapidhash::rapidhash FastFloat::fast_float enkiTS::enkiTS)
 if(MSVC)
   target_compile_options(mirage_tests PRIVATE /W4 /permissive- /utf-8)
