@@ -7,7 +7,7 @@ import html
 import json
 from pathlib import Path
 
-from PyQt6.QtCore import QModelIndex, QPoint, QSettings, Qt, QTimer
+from PyQt6.QtCore import QModelIndex, QPoint, QProcess, QSettings, Qt, QTimer
 from PyQt6.QtGui import QAction, QFont, QKeySequence
 from PyQt6.QtWidgets import (
     QAbstractItemView,
@@ -65,6 +65,8 @@ class AssetBrowser(QMainWindow):
         super().__init__()
         self.catalog = Catalog(db_path)
         self.settings = QSettings("mirage", "asset-browser")
+        self.tool, self.cooked = tool, cooked
+        self.dump_process: QProcess | None = None
         self.history: list[int] = []
         self.position = -1
         total = self.catalog.count()
@@ -99,8 +101,6 @@ class AssetBrowser(QMainWindow):
         self.table.verticalHeader().setVisible(False)
         self.table.verticalHeader().setDefaultSectionSize(20)
         self.count = QLabel()
-        self.export = QPushButton("Export CSV…")
-        self.export.setToolTip("Export every matching asset in the current sort order")
         left = QWidget()
         lv = QVBoxLayout(left)
         lv.setContentsMargins(0, 0, 0, 0)
@@ -112,7 +112,6 @@ class AssetBrowser(QMainWindow):
         lv.addWidget(self.table)
         footer = QHBoxLayout()
         footer.addWidget(self.count, 1)
-        footer.addWidget(self.export)
         lv.addLayout(footer)
 
         # ---- Right: the asset
@@ -170,6 +169,14 @@ class AssetBrowser(QMainWindow):
         self.forward = QAction("Forward ▶", self, shortcut=QKeySequence("Alt+Right"), triggered=lambda: self._step(1))
         toolbar.addAction(self.back)
         toolbar.addAction(self.forward)
+        toolbar.addSeparator()
+        self.export = QAction("Export CSV…", self, triggered=self._export_results)
+        self.export.setToolTip("Export every matching asset in the current sort order")
+        self.dump = QAction("Dump all textures…", self, triggered=self._dump_textures)
+        self.dump.setToolTip("Write every game texture, full resolution, as PNG plus a mirage-textures.json manifest "
+                             "(the input of `mirage pack`)")
+        toolbar.addAction(self.export)
+        toolbar.addAction(self.dump)
         self.addAction(QAction(self, shortcut=QKeySequence("Ctrl+F"), triggered=self._focus_search))
         copy_name = QAction(self.table, shortcut=QKeySequence.StandardKey.Copy, triggered=self._copy_name)
         copy_name.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)
@@ -185,7 +192,6 @@ class AssetBrowser(QMainWindow):
         self.search.textChanged.connect(lambda: self.search_timer.start())
         self.kind.currentIndexChanged.connect(self.refresh)
         self.texture_type.currentIndexChanged.connect(self.refresh)
-        self.export.clicked.connect(self._export_results)
         self.copy_path.clicked.connect(lambda: QApplication.clipboard().setText(self.content_path.text()))
         header.sortIndicatorChanged.connect(lambda _column, _order: self.refresh())
         self.table.selectionModel().currentRowChanged.connect(self._picked)
@@ -262,6 +268,31 @@ class AssetBrowser(QMainWindow):
                 writer.writerows(self.catalog.export_rows(*self._search_options()))
         except OSError as exc:
             QMessageBox.warning(self, "Could not export assets", str(exc))
+
+    def _dump_textures(self) -> None:
+        target = QFileDialog.getExistingDirectory(self, "Dump every game texture into this folder")
+        if not target:
+            return
+        self.dump.setEnabled(False)
+        process = self.dump_process = QProcess(self)
+        process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        process.readyReadStandardOutput.connect(lambda: self._dump_progress(process))
+        process.finished.connect(lambda code, _status: self._dump_finished(code, target))
+        process.start(str(self.tool), ["dump-textures", str(self.cooked), target, "--format", "png"])
+
+    def _dump_progress(self, process: QProcess) -> None:
+        lines = bytes(process.readAllStandardOutput()).decode(errors="replace").strip().splitlines()
+        if lines:
+            self.count.setText(lines[-1][:120])
+
+    def _dump_finished(self, code: int, target: str) -> None:
+        self.dump.setEnabled(True)
+        self.dump_process = None
+        if code == 0:
+            self.count.setText(f"Dumped textures to {target}")
+        else:
+            QMessageBox.warning(self, "Texture dump failed", f"mirage_assets exited with code {code}.")
+            self.refresh()
 
     def _picked(self, current: QModelIndex, _previous: QModelIndex) -> None:
         if current.isValid():
