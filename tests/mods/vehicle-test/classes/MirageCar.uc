@@ -6,6 +6,8 @@ class MirageCar extends TdVehicle
     placeable;
 
 var() float ChaseDistance;
+var bool bCamPlaced;
+var float CamYaw, LookYaw, LookPitch, LookHold;   // The chase camera's state: its yaw, the mouse's offset from it, the pause before it eases back
 var() Vector ChasePivot;     // Where the camera orbits, in the car's frame: its middle, raised
 
 // A spawned rigid body starts asleep and a sleeping car hangs where it was dropped: wake it (found by the self-test, the
@@ -53,17 +55,60 @@ function bool DriverLeave(bool bForceLeave)
     return bLeft;
 }
 
-// TdVehicle's camera starts at the seat's camera socket and this mesh has none (it would sit at the world's origin):
-// a chase camera behind and above the car, looking where the driver looks, pulled in when a wall is in the way.
+// TdVehicle's camera starts at the seat's camera socket and this mesh has none (it would sit at the world's origin).
+// A GTA-style chase camera instead: it swings behind where the car is heading (its velocity when it moves, its nose when
+// it crawls or reverses), looking with the mouse offsets it and it eases back to the heading a moment after the mouse
+// stops, and it pulls back and widens the view with speed. A wall between the car and the camera pulls it in.
 simulated function bool CalcCamera(float DeltaTime, out Vector out_CamLoc, out Rotator out_CamRot, out float out_FOV)
 {
+    local PlayerController PC;
     local Vector Pivot, Desired, HitLocation, HitNormal;
+    local float Speed, Distance, Blend;
+    local int Heading;
 
-    out_CamRot = Controller != None ? Controller.Rotation : Rotation;
+    Speed = VSize(Velocity);
+    if (Speed > 300.0 && (Velocity Dot Vector(Rotation)) > 0.0)
+        Heading = Rotator(Velocity).Yaw;
+    else
+        Heading = Rotation.Yaw;
+
+    if (!bCamPlaced)
+    {
+        CamYaw = Rotation.Yaw;   // The first frame starts behind the car, not swinging round to it
+        bCamPlaced = true;
+    }
+
+    // Swing toward the heading; a slow car turns the camera slowly so a spin does not whip the view
+    Blend = FMin(1.0, DeltaTime * (1.5 + FMin(Speed, 1000.0) / 400.0));
+    CamYaw += NormalizeRotAxis(Heading - CamYaw) * Blend;
+
+    PC = PlayerController(Controller);
+    if (PC != None && PC.PlayerInput != None
+        && (Abs(PC.PlayerInput.aTurn) > 0.01 || Abs(PC.PlayerInput.aLookUp) > 0.01))
+    {
+        LookYaw += PC.PlayerInput.aTurn;
+        LookPitch = FClamp(LookPitch + PC.PlayerInput.aLookUp, -5000.0, 8000.0);
+        LookHold = 1.2;
+    }
+    else if (LookHold > 0.0)
+        LookHold -= DeltaTime;
+    else
+    {
+        Blend = FMin(1.0, DeltaTime * 3.0);
+        LookYaw -= LookYaw * Blend;
+        LookPitch -= LookPitch * Blend;
+    }
+
+    out_CamRot.Yaw = int(CamYaw + LookYaw);
+    out_CamRot.Pitch = int(-1800.0 + LookPitch);
+    out_CamRot.Roll = 0;
+
+    Distance = ChaseDistance + FMin(Speed, 1100.0) * 0.12;
+    out_FOV = 82.0 + FMin(Speed, 1100.0) / 1100.0 * 18.0;
     Pivot = Location + (ChasePivot >> Rotation);
-    Desired = Pivot - Vector(out_CamRot) * ChaseDistance;
-    if (Trace(HitLocation, HitNormal, Desired, Pivot, false, vect(12, 12, 12)) != None)
-        Desired = HitLocation;
+    Desired = Pivot - Vector(out_CamRot) * Distance;
+    if (Trace(HitLocation, HitNormal, Desired, Pivot, false, vect(0, 0, 0)) != None)
+        Desired = HitLocation + HitNormal * 8.0;
     out_CamLoc = Desired;
     return true;
 }
@@ -168,8 +213,8 @@ defaultproperties
     UprightTorqueStrength=500.0
     UprightTime=1.25
     MaxSpeed=2500.0
-    ChaseDistance=650.0
-    ChasePivot=(X=176.0,Y=0.0,Z=200.0)
+    ChaseDistance=520.0
+    ChasePivot=(X=176.0,Y=0.0,Z=260.0)
     // The mesh's RotOrigin turns its long axis onto the actor's X: the body runs from X=-127 to X=479 (nose), 263 wide.
     // The actor's own origin is near the rear axle, so Vehicle.FindAutoExit's spots (a pawn's radius from the origin)
     // would all be inside the body: getting out tries these instead, beside the doors, then behind, then in front.
