@@ -322,6 +322,7 @@ static void Run(HMODULE module)
 
 #if MIRAGE_GAME
         mirage::hang::Stop(); // Unloading stalls the threads on purpose: no hang reports for it
+        mirage::load_progress::Shutdown(); // The load sampler and the file-open observer
 #endif
         config::Save(); // Save before DisableAll so the enabled state is kept
         modules::DisableAll(); // Modules queue their cleanup on the game thread...
