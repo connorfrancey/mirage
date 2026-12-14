@@ -85,6 +85,9 @@ set(ASSIMP_VERSION v6.0.5)      # https://github.com/assimp/assimp
 # Reflection: ImGui inputs drawn for a struct (Sven-vh/ImReflect: no releases, a commit)
 set(IMREFLECT_GIT_COMMIT  c4a07dba3badc78285a5cfdf324ab3f8412c3d50) #
 
+# Animation: easing, tweens and springs for ImGui values (soufianekhiat/ImAnim, MIT; a commit, needs ImGui 1.92+)
+set(IMANIM_GIT_COMMIT 1ea19a55a28d54acb7f7f22a617f969aec2a073e)   # https://github.com/soufianekhiat/ImAnim (2026-09-04)
+
 # Node editor
 set(VISUAL_NODE_SYSTEM_GIT_COMMIT 5a98e11ef1839cb6d3b1b1355b4e871f1391c5c3)   # https://github.com/Azzinoth/VisualNodeSystem (v0.4.0, 2026-11-25)
 

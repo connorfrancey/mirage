@@ -116,9 +116,9 @@ if(MSVC)
   target_compile_options(mirage_tests PRIVATE /W4 /permissive- /utf-8 $<$<NOT:$<CONFIG:Debug>>:/Oy->)
 endif()
 
-# glaze and ImReflect, used as Mirage uses them
+# glaze, ImReflect and ImAnim, used as Mirage uses them
 target_sources(mirage_tests PRIVATE test_libraries.cpp)
-target_link_libraries(mirage_tests PRIVATE glaze::glaze imreflect)
+target_link_libraries(mirage_tests PRIVATE glaze::glaze imreflect imanim)
 
 # mirage.vec runs in a plain Lua state (Lua is built with the game layer)
 if(TARGET lua::lua)

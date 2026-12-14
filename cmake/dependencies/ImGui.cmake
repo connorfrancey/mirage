@@ -123,6 +123,19 @@ if(ImReflect_ADDED)
     target_link_libraries(imreflect INTERFACE imgui imgui_stdlib)
 endif()
 
+# ImAnim: tweens, easings and springs for ImGui values (iam_*). Only its engine, im_anim.cpp, not the demos.
+CPMAddPackage(
+        NAME ImAnim
+        GITHUB_REPOSITORY soufianekhiat/ImAnim
+        GIT_TAG ${IMANIM_GIT_COMMIT}
+        DOWNLOAD_ONLY YES
+)
+if(ImAnim_ADDED)
+    add_library(imanim STATIC ${ImAnim_SOURCE_DIR}/im_anim.cpp)
+    target_include_directories(imanim SYSTEM PUBLIC ${ImAnim_SOURCE_DIR})
+    target_link_libraries(imanim PUBLIC imgui)
+endif()
+
 # imgui-flame-graph: a flame graph widget (profiling)
 if(MIRAGE_PROFILING)
     CPMAddPackage(

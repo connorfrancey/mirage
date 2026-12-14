@@ -1,9 +1,10 @@
 // Libraries Mirage builds with, used the way Mirage uses them: glaze (JSON from a struct's own members, C++23) and
-// ImReflect (ImGui inputs drawn for a struct), in a headless ImGui frame
+// ImReflect (ImGui inputs drawn for a struct) and ImAnim (easings), in a headless ImGui frame
 
 #include <glaze/glaze.hpp>
 #include <imgui.h>
 #include <ImReflect.hpp>
+#include <im_anim.h>
 
 #include <gtest/gtest.h>
 
@@ -56,4 +57,18 @@ TEST(Libraries, ImReflectDrawsAStruct)
 	EXPECT_NE(volume, 0u);
 	EXPECT_EQ(s.volume, 50);		// Drawn, not changed
 	ImGui::DestroyContext();
+}
+
+// ImAnim's preset easings run from 0 at the start to 1 at the end and are monotonic for a cubic ease-out
+TEST(Libraries, ImAnimPresetEasingRunsFromZeroToOne)
+{
+	EXPECT_NEAR(iam_eval_preset(iam_ease_out_cubic, 0.f), 0.f, 1e-4f);
+	EXPECT_NEAR(iam_eval_preset(iam_ease_out_cubic, 1.f), 1.f, 1e-4f);
+	float last = -1.f;
+	for (int i = 0; i <= 20; ++i)
+	{
+		const float v = iam_eval_preset(iam_ease_out_cubic, static_cast<float>(i) / 20.f);
+		EXPECT_GE(v, last);
+		last = v;
+	}
 }

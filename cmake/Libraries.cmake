@@ -283,7 +283,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
         imgui MirageHook::MirageHook d3d9 shell32 spdlog::spdlog zstd_compress lz4_lib
         winmm Threads::Threads
         simdutf::simdutf
-        imgui_color_text_edit icon_font_headers imreflect
+        imgui_color_text_edit icon_font_headers imreflect imanim
         glaze::glaze EnTT::EnTT platform_folders enkiTS::enkiTS
 )
 if(TARGET imgui_flame_graph)
