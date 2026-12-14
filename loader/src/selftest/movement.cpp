@@ -2,6 +2,7 @@
 
 #if MIRAGE_GAME
 #include "core/setting.h"
+#include "game/object_cache.h"
 #include "game/object_query.h"
 #include "game/uobject.h"
 #include "paths.h"
@@ -920,9 +921,16 @@ namespace selftest::detail
                 for (int i = 0; i < static_cast<int>(car->Wheels.Num()); ++i)
                     if (car->Wheels[i] && car->Wheels[i]->WheelShape.Dummy) ++shapes;
                 const auto *mesh = car->Mesh;
-                float playerZ = 0.f;
-                if (auto *pc = game::Controller(); pc && pc->Pawn && pc->Pawn != car) playerZ = pc->Pawn->Location.Z;
-                out = fmt::format(
+                float playerZ = 0.f, playerX = 0.f, playerY = 0.f;
+                if (auto *pc = game::Controller(); pc && pc->Pawn && pc->Pawn != car)
+                {
+                    playerZ = pc->Pawn->Location.Z;
+                    playerX = pc->Pawn->Location.X;
+                    playerY = pc->Pawn->Location.Y;
+                }
+                out = fmt::format("at ({:.0f}, {:.0f}), player ({:.0f}, {:.0f}), yaw {}, ", car->Location.X,
+                                  car->Location.Y, playerX, playerY, car->Rotation.Yaw);
+                out += fmt::format(
                     "at Z {:.0f} (player {:.0f}), velocity ({:.0f}, {:.0f}, {:.0f}), Physics {}, mesh {}, physics asset "
                     "{}, asset instance {}, body instance {}, single body {}, wheel shapes {}/{}",
                     car->Location.Z, playerZ, car->Velocity.X, car->Velocity.Y, car->Velocity.Z,
@@ -968,6 +976,8 @@ namespace selftest::detail
         if (!WaitFor(60.0, [&] { return read().found; })) p.Problem("no MirageCar spawned within a minute");
         WaitTicks(2);
         s.notes.push_back("just spawned: " + physics());
+        WaitTicks(30);
+        s.notes.push_back("30 ticks later: " + physics());
         WaitFor(10.0, [&]
         {
             const Car c = read();
@@ -990,7 +1000,32 @@ namespace selftest::detail
         if (read().driving)
         {
             const Car start = read();
-            HoldKey(forward, 2.0);
+            KeyEvent(forward, true);
+            WaitTicks(60);
+            OnGameThread([&]
+            {
+                auto *car = findCar();
+                auto *pc = game::Controller();
+                if (!car) return;
+                s.notes.push_back(fmt::format(
+                    "1 s into the throttle: gas {:.2f} brake {:.2f} steer {:.2f} handbrake {}, wheel spin {:.1f}, "
+                    "controller RawJoyUp {:.2f}, forward speed {:.0f}, car Z {:.0f}, Throttle {:.2f} Steering {:.2f} "
+                    "bDriving {}, SimObj {}", car->OutputGas, car->OutputBrake,
+                    car->OutputSteering, car->bOutputHandbrake ? 1 : 0,
+                    car->Wheels.Num() > 0 && car->Wheels[0] ? car->Wheels[0]->SpinVel : 0.f,
+                    pc && pc->PlayerInput ? pc->PlayerInput->RawJoyUp : 0.f, car->ForwardVel, car->Location.Z,
+                    car->Throttle, car->Steering, car->bDriving ? 1 : 0,
+                    car->SimObj ? car->SimObj->GetName() : std::string("none")));
+                std::string path = car->Class->GetPathName();
+                path.insert(path.rfind('.') + 1, "Default__");
+                const auto *cdo = game::FindObject<Classes::ASVehicle>("MirageCar " + path);
+                s.notes.push_back("class defaults " + path + ": " +
+                                  (!cdo ? std::string("not found")
+                                        : "SimObj " + (cdo->SimObj ? cdo->SimObj->GetName() : std::string("none")) +
+                                          ", " + std::to_string(cdo->Wheels.Num()) + " wheels"));
+            });
+            WaitTicks(60);
+            KeyEvent(forward, false);
             const Car moved = read();
             const float a = static_cast<float>(start.yaw) * 3.14159265f / 32768.f;
             const float along = (moved.at.X - start.at.X) * std::cos(a) + (moved.at.Y - start.at.Y) * std::sin(a);

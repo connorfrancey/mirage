@@ -8,6 +8,15 @@ class MirageCar extends TdVehicle
 var() float ChaseDistance;
 var() Vector ChasePivot;     // Where the camera orbits, in the car's frame: its middle, raised
 
+// A spawned rigid body starts asleep and a sleeping car hangs where it was dropped: wake it (found by the self-test, the
+// car stayed at its spawn height with zero velocity)
+simulated event PostBeginPlay()
+{
+    Super.PostBeginPlay();
+    if (Mesh != None)
+        Mesh.WakeRigidBody();
+}
+
 // TdVehicle's camera starts at the seat's camera socket and this mesh has none (it would sit at the world's origin):
 // a chase camera behind and above the car, looking where the driver looks, pulled in when a wall is in the way.
 simulated function bool CalcCamera(float DeltaTime, out Vector out_CamLoc, out Rotator out_CamRot, out float out_FOV)
