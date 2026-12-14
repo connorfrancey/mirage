@@ -11,3 +11,7 @@ mirage = "^0.1"
 [actions.drive]
 key = "G"
 description = "Get in the car when you are next to it, or get out"
+
+[actions.respawn]
+key = "H"
+description = "Put the car back in front of you (it was stuck, flipped or lost)"

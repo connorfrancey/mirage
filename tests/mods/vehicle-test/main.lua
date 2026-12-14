@@ -103,7 +103,9 @@ local function toggle()
 end
 
 mirage.on("action", function(name, pressed)
-    if name == "drive" and pressed and m:enabled() then want_toggle = true end
+    if not (pressed and m:enabled()) then return end
+    if name == "drive" then want_toggle = true end
+    if name == "respawn" then want_spawn = true end
 end)
 
 mirage.on("tick", function()
