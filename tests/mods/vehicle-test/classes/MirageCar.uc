@@ -55,6 +55,24 @@ function bool DriverLeave(bool bForceLeave)
     return bLeft;
 }
 
+// The wheels' own steering barely turns this car (front tyres at 16 degrees, a few degrees of yaw in 1.5 s), so steering
+// sets the turn rate directly, arcade style: a quick turn when slow, a wider one at speed, nothing when it is not moving.
+simulated event Tick(float DeltaTime)
+{
+    local float Forward, Rate;
+
+    Super.Tick(DeltaTime);
+    Forward = ForwardVel;
+    if (bDriving && Abs(Forward) > 40.0 && Abs(OutputSteering) > 0.01)
+    {
+        Rate = 1.8 - FMin(Abs(Forward), 1100.0) / 1100.0 * 1.0;   // Radians per second
+        Rate *= FMin(1.0, Abs(Forward) / 300.0);
+        if (Forward < 0.0)
+            Rate = -Rate;
+        Mesh.SetRBAngularVelocity(vect(0, 0, 1) * (-OutputSteering * Rate), false);
+    }
+}
+
 // TdVehicle's camera starts at the seat's camera socket and this mesh has none (it would sit at the world's origin).
 // A GTA-style chase camera instead: it swings behind where the car is heading (its velocity when it moves, its nose when
 // it crawls or reverses), looking with the mouse offsets it and it eases back to the heading a moment after the mouse

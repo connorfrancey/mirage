@@ -1001,14 +1001,8 @@ namespace selftest::detail
         if (read().driving)
         {
             const Car start = read();
-            // The menu hidden for the drive, so the screenshots show the game (Documents\EA Games\Mirror's Edge\TdGame\
-            // ScreenShots): a person can see what the car and the driver look like
-            OnRenderThread([] { gui::visible = false; });
-            WaitTicks(5);
             KeyEvent(forward, true);
-            WaitTicks(40);
-            OnGameThread([] { game::ConsoleCommand("shot"); });
-            WaitTicks(20);
+            WaitTicks(60);
             OnGameThread([&]
             {
                 auto *car = findCar();
@@ -1050,16 +1044,14 @@ namespace selftest::detail
                     car->Wheels.Num() > 2 && car->Wheels[2] ? car->Wheels[2]->Steer : 0.f,
                     car->Rotation.Yaw));
             });
-            WaitTicks(5);
-            OnGameThread([] { game::ConsoleCommand("shot"); });
             WaitTicks(40);
             KeyEvent(right, false);
             KeyEvent(forward, false);
-            OnRenderThread([] { gui::visible = true; });
             const Car turned = read();
             const int dyaw = std::abs(static_cast<int16_t>(static_cast<uint16_t>(turned.yaw - turnStart.yaw)));
-            s.notes.push_back(fmt::format("1.5 s of throttle and steering: yaw changed {} ({:.0f} degrees)", dyaw,
-                                          dyaw * 360.0 / 65536.0));
+            s.notes.push_back(fmt::format("1.5 s of throttle and steering: yaw changed {} ({:.0f} degrees, signed {})", dyaw,
+                                          dyaw * 360.0 / 65536.0,
+                                          static_cast<int16_t>(static_cast<uint16_t>(turned.yaw - turnStart.yaw))));
             if (dyaw < 1820)
                 p.Problem(fmt::format("steering turned the car only {:.0f} degrees", dyaw * 360.0 / 65536.0));
 
