@@ -44,6 +44,8 @@ def main(argv=None, *, prog: str = "mirage-dev") -> int:
     l.add_argument("--runs", type=int, help="override runs (default from tier table)")
     l.add_argument("--tier", choices=["T1", "T2"], default="T1")
     l.add_argument("--yes", action="store_true", help="skip the attended-mode prompt (never skips for install)")
+    l.add_argument("--game-arg", action="append", default=[], metavar="ARG",
+                   help="extra argument for `mirage game-test` (repeatable), e.g. --game-arg=--only --game-arg='Mirage vehicles'")
 
     m = sub.add_parser("models")
     m.add_argument("action", choices=["ps", "evict", "restore"])
@@ -68,7 +70,7 @@ def main(argv=None, *, prog: str = "mirage-dev") -> int:
             emit(worktree.new(root, cfg, a.name) if a.action == "new" else worktree.remove(root, cfg, a.name))
     elif a.cmd == "lane":
         runs = a.runs or cfg["game_lane"]["runs_for_tier"].get(a.tier, 1)
-        res = gamelane.lane(cfg, a.action, root, a.task, runs, a.yes)
+        res = gamelane.lane(cfg, a.action, root, a.task, runs, a.yes, a.game_arg)
         emit(res)
         return 0 if res.get("ok") else 1
     elif a.cmd == "models":

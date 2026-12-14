@@ -152,7 +152,7 @@ def _run_cmd(cmd, cwd, env, timeout, log: Path) -> dict:
         return {"ok": False, "exit": "timeout", "seconds": round(time.time() - t0, 1), "log": str(log)}
 
 
-def lane(cfg: dict, action: str, cwd: Path, task: str, runs: int, assume_yes: bool) -> dict:
+def lane(cfg: dict, action: str, cwd: Path, task: str, runs: int, assume_yes: bool, extra: list[str] | None = None) -> dict:
     mode = cfg["game_lane"]["mode"]
     gdir = cfg["game"].get("dir")
     if not gdir or not Path(gdir).is_dir():
@@ -160,7 +160,7 @@ def lane(cfg: dict, action: str, cwd: Path, task: str, runs: int, assume_yes: bo
     if game_running():
         return {"ok": False, "error": f"{GAME_PROC} is already running; close it first (not killing a game you may be playing)"}
 
-    cmd = ["uv", "run", "mirage", "game-test" if action == "test" else "install-game"]
+    cmd = ["uv", "run", "mirage", "game-test" if action == "test" else "install-game", *(extra or [])]
     print(f"[lane] about to LAUNCH/modify the real game: {' '.join(cmd)}  (task={task}, runs={runs})", file=sys.stderr)
     # CLAUDE.md: announce launches; get permission for installation changes.
     needs_prompt = (action == "install") or (mode == "attended")
