@@ -239,19 +239,18 @@ namespace mirage::textures
             std::map<std::string, std::vector<Replacement> > perPackage; // rel -> replacements it holds
             std::map<std::string, std::string> ownerOf;
             int found = 0;
+            std::set<std::string> inAPackage; // Paths some package holds
             for (const auto& [rel, e]: g_index)
                 for (const std::string& t: e.assets)
-                    if (const auto it = merged.find(t); it != merged.end()) perPackage[rel].
-                            push_back(it->second.second);
+                    if (const auto it = merged.find(t); it != merged.end())
+                    {
+                        perPackage[rel].push_back(it->second.second);
+                        inAPackage.insert(t);
+                    }
             for (const auto& [path, or_]: merged)
             {
                 ownerOf[path] = or_.first;
-                const bool any = std::any_of(perPackage.begin(), perPackage.end(), [&](const auto& kv)
-                {
-                    return std::any_of(kv.second.begin(), kv.second.end(),
-                                       [&](const Replacement& r) { return r.path == path; });
-                });
-                if (any) ++found;
+                if (inAPackage.count(path)) ++found;
                 else problems[or_.first].push_back(
                     path + " isn't in any package of the game (check the file's name: the object's full path)");
             }
