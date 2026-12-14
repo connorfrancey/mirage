@@ -15,6 +15,7 @@
 #include <mutex>
 
 #include <string>
+#include <unordered_map>
 #include <imgui.h>
 
 namespace
@@ -179,8 +180,72 @@ namespace
         return std::any_of(tab.modules.begin(), tab.modules.end(), [](const Module *m) { return !m->Hidden(); });
     }
 
+    // Modules of the tab that are switched on (actions have no on state)
+    int EnabledCount(const modules::Tab &tab)
+    {
+        return static_cast<int>(std::count_if(tab.modules.begin(), tab.modules.end(),
+                                              [](const Module *m) { return !m->Hidden() && !m->IsAction() && m->Enabled(); }));
+    }
+
+    int VisibleCount(const modules::Tab &tab)
+    {
+        return static_cast<int>(std::count_if(tab.modules.begin(), tab.modules.end(),
+                                              [](const Module *m) { return !m->Hidden(); }));
+    }
+
+    // A category row in the sidebar: the name, how many of its modules are on (accent when any), an accent bar and an
+    // eased highlight for the selected and hovered row. True when clicked.
+    bool DrawTabRow(const modules::Tab &tab, bool selected, float dt)
+    {
+        static std::unordered_map<const modules::Tab *, std::pair<float, float> > anim; // hover, selected
+        auto &[hover, sel] = anim[&tab];
+        const theme::MenuColors &tc = theme::Menu();
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const float w = ImGui::GetContentRegionAvail().x, h = ImGui::GetFrameHeight() + 4.f;
+        const bool clicked = ImGui::InvisibleButton("##tab", {w, h});
+        Approach(hover, ImGui::IsItemHovered() ? 1.f : 0.f, dt);
+        Approach(sel, selected ? 1.f : 0.f, dt);
+
+        ImDrawList *dl = ImGui::GetWindowDrawList();
+        ImVec4 bg = Mix(tc.rowBg, tc.rowHover, hover);
+        bg = Mix(bg, Mix(tc.rowBg, tc.accent, 0.22f), sel);
+        dl->AddRectFilled(p, {p.x + w, p.y + h}, U32(bg), 3.f);
+        dl->AddRectFilled({p.x, p.y + 4.f}, {p.x + 3.f, p.y + 4.f + (h - 8.f) * sel}, U32(tc.accent), 2.f);
+
+        const float ty = p.y + (h - ImGui::GetFontSize()) * 0.5f;
+        dl->AddText({p.x + 10.f, ty}, U32(Mix(tc.text, tc.textActive, std::max(sel, hover * 0.6f))), tab.name.c_str());
+        if (const int on = EnabledCount(tab))
+        {
+            const std::string n = std::to_string(on);
+            const ImVec2 ns = ImGui::CalcTextSize(n.c_str());
+            const float bw = std::max(ns.x + 10.f, 18.f), bx = p.x + w - bw - 6.f, by = p.y + (h - 16.f) * 0.5f;
+            dl->AddRectFilled({bx, by}, {bx + bw, by + 16.f}, U32(Mix(tc.rowBg, tc.accent, 0.55f)), 8.f);
+            dl->AddText({bx + (bw - ns.x) * 0.5f, by + (16.f - ns.y) * 0.5f}, U32(tc.textActive), n.c_str());
+        }
+        return clicked;
+    }
+
+    // Over the module list: the category and how many of its modules are on, or the number of search matches
+    void DrawListHeader(const char *title, const char *detail)
+    {
+        const theme::MenuColors &tc = theme::Menu();
+        ImGui::TextUnformatted(title);
+        const ImVec2 ds = ImGui::CalcTextSize(detail);
+        ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - ds.x - 4.f);
+        ImGui::PushStyleColor(ImGuiCol_Text, tc.textDim);
+        ImGui::TextUnformatted(detail);
+        ImGui::PopStyleColor();
+        ImGui::Separator();
+    }
+
     void DrawSearch(float dt, const std::string &query)
     {
+        int matches = 0;
+        for (const auto &tab: modules::Tabs())
+            for (const Module *m: tab->modules)
+                if (!m->Hidden() && Matches(*m, query)) ++matches;
+        const std::string found = std::to_string(matches) + (matches == 1 ? " match" : " matches");
+        DrawListHeader("Search", found.c_str());
         bool any = false;
         for (const auto &tab: modules::Tabs())
         {
@@ -246,7 +311,7 @@ namespace
                 if (!HasVisibleModules(*tab)) continue;
                 ImGui::PushID(tab.get());
                 const bool selected = test ? tab.get() == test : !g_search[0] && tab.get() == active;
-                if (ImGui::Selectable(tab->name.c_str(), selected))
+                if (DrawTabRow(*tab, selected, dt))
                 {
                     g_category = tab->name;
                     active = tab.get();
@@ -265,6 +330,9 @@ namespace
         {
             if (shown)
             {
+                const std::string detail = std::to_string(EnabledCount(*shown)) + " of " +
+                                           std::to_string(VisibleCount(*shown)) + " on";
+                DrawListHeader(shown->name.c_str(), detail.c_str());
                 for (Module *m: shown->modules)
                     if (!m->Hidden()) DrawModule(*m, dt);
             } else
