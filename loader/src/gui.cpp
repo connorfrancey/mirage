@@ -4,6 +4,7 @@
 #include "core/input/keys.h"
 #include "core/module.h"
 #include "core/notify.h"
+#include "runtime/content/load_progress.h"
 #include "core/setting.h"
 #include "theme.h"
 
@@ -301,6 +302,7 @@ void gui::Render()
     modules::Render(); // HUD modules draw even when the menu is hidden
     config::AutoSave(); // Cheap unless a second has passed; writes only a changed config
     notify::Draw();
+    mirage::load_progress::Draw(); // The level loading bar
 
     if (!visible)
     {

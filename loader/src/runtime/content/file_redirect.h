@@ -53,6 +53,11 @@ namespace mirage::files
         Bypass& operator=(const Bypass&) = delete;
     };
 
+    // Called with the name of every file the game opens to read (before any redirect), on the opening thread. One
+    // observer; null removes it. It must be fast and must not open files through the hooked API itself.
+    using OpenObserver = void (*)(const wchar_t* name);
+    void SetOpenObserver(OpenObserver observer);
+
     // Whether an open of `original` now gives a copy (one held for the session, in the table, or to be made on demand)
     bool Redirects(const std::filesystem::path& original);
 

@@ -47,6 +47,7 @@
 #include "runtime/world/maps.h"
 #include "runtime/world/routes.h"
 #include "runtime/content/file_redirect.h"
+#include "runtime/content/load_progress.h"
 #include "runtime/mods/mod_game.h"
 #include "runtime/mods/mods.h"
 #include "runtime/engine/reflect.h"
@@ -141,6 +142,7 @@ static void Run(HMODULE module)
     if (installed)
     {
         STARTUP_STEP(mirage::files::Install());
+        mirage::load_progress::Init(); // The loading bar learns a level's size from the packages it opens
         STARTUP_STEP(mirage::resource_packs::Init());
     }
 #endif
@@ -194,6 +196,7 @@ static void Run(HMODULE module)
                 mirage::mods::DispatchLevelLoad(finished, finished ? game::MapName() : std::string());
                 mirage::mem::OnLevelLoad(finished, finished ? game::MapName() : std::string());
                 mirage::hang::SetLoading(!finished);
+                mirage::load_progress::OnLevelLoad(finished, finished ? game::MapName() : std::string());
                 events::Bus().Publish(events::LevelLoad{finished, finished ? game::MapName() : std::string()});
                 if (!finished)
                 {

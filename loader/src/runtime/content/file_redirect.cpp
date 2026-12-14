@@ -20,6 +20,7 @@ namespace mirage::files
         using CreateFileW_t = HANDLE(WINAPI*)(LPCWSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD, DWORD, HANDLE);
         using GetFileAttributesExW_t = BOOL(WINAPI*)(LPCWSTR, GET_FILEEX_INFO_LEVELS, LPVOID);
         CreateFileW_t g_createFile = nullptr;
+        std::atomic<OpenObserver> g_observer{nullptr};
         GetFileAttributesExW_t g_getAttributes = nullptr;
         void* g_createTarget = nullptr;
         void* g_attributesTarget = nullptr;
@@ -156,6 +157,7 @@ namespace mirage::files
             // Reading only: a write (the editor saving) goes to the real file
             if (!(access & (GENERIC_WRITE | FILE_WRITE_DATA | FILE_APPEND_DATA)) && disposition == OPEN_EXISTING)
             {
+                if (const OpenObserver observer = g_observer.load(std::memory_order_relaxed)) observer(name);
                 const std::wstring copy = Lookup(name);
                 if (!copy.empty())
                 {
@@ -180,6 +182,8 @@ namespace mirage::files
             return g_getAttributes(copy.empty() ? name : copy.c_str(), level, info);
         }
     }
+
+    void SetOpenObserver(OpenObserver observer) { g_observer.store(observer); }
 
     void SetPending(bool pending)
     {

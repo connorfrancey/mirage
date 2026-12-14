@@ -3,6 +3,7 @@
 
 add_executable(mirage_tests
         test_math.cpp
+        test_load_progress.cpp
         test_level_editor_scene.cpp
         test_float_util.cpp
         test_cache_system.cpp
