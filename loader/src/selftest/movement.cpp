@@ -1016,31 +1016,35 @@ namespace selftest::detail
                     pc && pc->PlayerInput ? pc->PlayerInput->RawJoyUp : 0.f, car->ForwardVel, car->Location.Z,
                     car->Throttle, car->Steering, car->bDriving ? 1 : 0,
                     car->SimObj ? car->SimObj->GetName() : std::string("none")));
-                std::string path = car->Class->GetPathName();
-                path.insert(path.rfind('.') + 1, "Default__");
-                const auto *cdo = game::FindObject<Classes::ASVehicle>("MirageCar " + path);
-                const auto *tmpl = game::FindObject<Classes::UObject>("TdVehicleSimCar " + path + ".SimObject");
-                const auto *copy = game::FindObject<Classes::UObject>("TdVehicleSimCar " + car->GetPathName() + ".SimObject");
-                s.notes.push_back(std::string("SimObject template ") + (tmpl ? "exists" : "missing") + ", the car's copy " +
-                                  (copy ? "exists" : "missing") + ", car " + car->GetPathName());
-                s.notes.push_back("class defaults " + path + ": " +
-                                  (!cdo ? std::string("not found")
-                                        : "SimObj " + (cdo->SimObj ? cdo->SimObj->GetName() : std::string("none")) +
-                                          ", " + std::to_string(cdo->Wheels.Num()) + " wheels"));
             });
-            WaitTicks(60);
+            WaitTicks(15); // About 1.25 s in all: the straight stretch the spawn spot has clear
             KeyEvent(forward, false);
             const Car moved = read();
             const float a = static_cast<float>(start.yaw) * 3.14159265f / 32768.f;
             const float along = (moved.at.X - start.at.X) * std::cos(a) + (moved.at.Y - start.at.Y) * std::sin(a);
-            s.notes.push_back(fmt::format("2 s of throttle: {:.0f} units along the nose, forward speed {:.0f}", along,
+            s.notes.push_back(fmt::format("1.25 s of throttle: {:.0f} units along the nose, forward speed {:.0f}", along,
                                           moved.forwardVel));
-            if (along < 200.f)
-                p.Problem(fmt::format("2 s of throttle moved the car only {:.0f} units along its nose", along));
+            if (along < 100.f)
+                p.Problem(fmt::format("1.25 s of throttle moved the car only {:.0f} units along its nose", along));
 
             const Car turnStart = read();
             KeyEvent(forward, true);
-            HoldKey(right, 1.5);
+            KeyEvent(right, true);
+            WaitTicks(45);
+            OnGameThread([&]
+            {
+                auto *car = findCar();
+                auto *pc = game::Controller();
+                if (!car) return;
+                s.notes.push_back(fmt::format(
+                    "0.75 s into the steering: Steering {:.2f} OutputSteering {:.2f}, RawJoyRight {:.2f}, forward speed "
+                    "{:.0f}, front wheel steer {:.1f}, yaw {}", car->Steering, car->OutputSteering,
+                    pc && pc->PlayerInput ? pc->PlayerInput->RawJoyRight : 0.f, car->ForwardVel,
+                    car->Wheels.Num() > 2 && car->Wheels[2] ? car->Wheels[2]->Steer : 0.f,
+                    car->Rotation.Yaw));
+            });
+            WaitTicks(45);
+            KeyEvent(right, false);
             KeyEvent(forward, false);
             const Car turned = read();
             const int dyaw = std::abs(static_cast<int16_t>(static_cast<uint16_t>(turned.yaw - turnStart.yaw)));
@@ -1060,6 +1064,17 @@ namespace selftest::detail
                     walking = pc && game::Pawn() && game::IsInState(pc, "PlayerWalking");
                 });
                 return walking;
+            });
+            OnGameThread([&]
+            {
+                auto *car = findCar();
+                auto *pc = game::Controller();
+                s.notes.push_back(fmt::format(
+                    "after the drive key: car speed {:.0f}, driver {}, controller pawn {}, PlayerDriving {}, PlayerWalking {}",
+                    car ? car->ForwardVel : 0.f, car && car->Driver ? car->Driver->GetName() : std::string("none"),
+                    pc && pc->Pawn ? pc->Pawn->GetName() : std::string("none"),
+                    pc && game::IsInState(pc, "PlayerDriving") ? 1 : 0,
+                    pc && game::IsInState(pc, "PlayerWalking") ? 1 : 0));
             });
             if (!walking) p.Problem("the drive key didn't put the player back on foot, walking");
             else
