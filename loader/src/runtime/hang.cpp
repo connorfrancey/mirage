@@ -10,6 +10,7 @@
 #include <spdlog/spdlog.h>
 
 #include <Windows.h>
+#include <tlhelp32.h>
 
 #include <atomic>
 #include <chrono>
@@ -45,6 +46,8 @@ namespace mirage::hang
         Settings g_settings;
         Status g_status;
         std::atomic<bool> g_loading{false};
+        std::atomic<std::int64_t> g_loadingSince{0};
+        constexpr std::int64_t kLoadGraceMs = 30000; // A level load may run long, but not forever: after this it is checked like play
         std::thread g_watchdog;
         std::mutex g_wakeLock;
         std::condition_variable g_wake;
@@ -146,7 +149,8 @@ namespace mirage::hang
 
         bool Suppressed(const Watched& w)
         {
-            if (IsDebuggerPresent() || g_loading.load() || Minimized()) return true;
+            if (IsDebuggerPresent() || Minimized()) return true;
+            if (g_loading.load() && Now() - g_loadingSince.load() < kLoadGraceMs) return true;
             if (&w == &g_render)
             {
                 // No frames while minimized or in the background is normal
@@ -156,6 +160,41 @@ namespace mirage::hang
                 if (pid != GetCurrentProcessId() || IsIconic(fg)) return true;
             }
             return false;
+        }
+
+        // Where every other thread is, one log line each: a hung game thread is usually waiting for one of them (the
+        // engine's I/O thread, a worker). Each thread is stopped only for its sample; the text is made after it runs again.
+        void LogOtherThreads(DWORD skip)
+        {
+            std::lock_guard<std::mutex> sampling(g_sampleLock);
+            const HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+            if (snap == INVALID_HANDLE_VALUE) return;
+            THREADENTRY32 te{};
+            te.dwSize = sizeof te;
+            int logged = 0;
+            for (BOOL ok = Thread32First(snap, &te); ok && logged < 40; ok = Thread32Next(snap, &te))
+            {
+                if (te.th32OwnerProcessID != GetCurrentProcessId() || te.th32ThreadID == skip ||
+                    te.th32ThreadID == GetCurrentThreadId())
+                    continue;
+                const HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE,
+                                            te.th32ThreadID);
+                if (!h) continue;
+                std::string name;
+                PWSTR desc = nullptr;
+                if (SUCCEEDED(GetThreadDescription(h, &desc)) && desc)
+                {
+                    for (const wchar_t* c = desc; *c; ++c) name += *c < 128 ? static_cast<char>(*c) : '?';
+                    LocalFree(desc);
+                }
+                if (Sample(h))
+                {
+                    ++logged;
+                    spdlog::error("Hang: thread {} '{}' is at {}", te.th32ThreadID, name, Describe());
+                }
+                CloseHandle(h);
+            }
+            CloseHandle(snap);
         }
 
         void Check(Watched& w, double threshold, bool sample, std::int64_t now)
@@ -215,6 +254,7 @@ namespace mirage::hang
             sampling.unlock();
             spdlog::error("Hang: the {} hasn't made progress for {:.1f} s; it is at {}{}", w.name, since, where,
                           report.empty() ? std::string() : ". Report: " + std::filesystem::path(report).string());
+            if (sample) LogOtherThreads(w.threadId.load()); // What the others are doing meanwhile
             notify::Push(std::string("The game isn't responding (") + w.name + "). " + failsafe::kName + " quits it.");
             events::Bus().Publish(events::HangDetected{w.name, since, where});
             std::lock_guard<std::mutex> l(g_lock);
@@ -269,6 +309,7 @@ namespace mirage::hang
 
     void SetLoading(bool loading)
     {
+        if (loading && !g_loading.load()) g_loadingSince = Now();
         g_loading = loading;
         if (!loading)
         {

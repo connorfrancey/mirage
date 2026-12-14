@@ -291,6 +291,7 @@ namespace mirage::textures
                 if (it == plans->end()) return {};
                 const Plan& plan = it->second;
                 const auto t0 = std::chrono::steady_clock::now();
+                spdlog::info("Content: rewriting {} ({} replacement(s))...", plan.rel, plan.reps.size());
                 std::vector<std::pair<std::string, std::string> > problems; // owner, problem
                 fs::path result;
                 try
