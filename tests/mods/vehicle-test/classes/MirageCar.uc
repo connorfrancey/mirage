@@ -65,7 +65,6 @@ defaultproperties
         WheelLatAsymptoteValue=0.9
     End Object
     SimObj=SimObject
-    Components.Add(SimObject)
 
     // The tyres measure 82.6 units across (their vertices in the mesh): radius 41
     Begin Object Class=SVehicleWheel Name=RLWheel

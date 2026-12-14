@@ -611,7 +611,7 @@ namespace
 
 	// A mod's UnrealScript class built offline, the way the runtime builds it (runtime/content/class_source.cpp): against
 	// the game's script packages, objects resolved in all of CookedPC. Prints its errors and warnings; 0 when it built.
-	int Compile(const fs::path& cooked, const fs::path& file)
+	int Compile(const fs::path& cooked, const fs::path& file, const std::string& t3dFilter = {})
 	{
 		std::ifstream in(file, std::ios::binary);
 		if (!in) throw std::runtime_error("can't read " + file.string());
@@ -630,6 +630,23 @@ namespace
 		for (const std::string& e : built.errors) std::printf("%s: error: %s\n", file.filename().string().c_str(), e.c_str());
 		if (!built.ok()) return 1;
 		std::printf("%s: built (%zu bytes)\n", file.filename().string().c_str(), built.bytes.size());
+		if (!t3dFilter.empty()) {
+			// The built package's exports whose path has the filter, as T3D: what the engine will load as defaults
+			Package pkg;
+			pkg.load_from_memory(built.bytes, "MirageCheck_" + file.stem().string());
+			std::string want = t3dFilter;
+			std::transform(want.begin(), want.end(), want.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+			T3D::ExportOptions options;
+			for (std::size_t i = 0; i < pkg.exports().size(); ++i) {
+				const ObjectIndex idx = ObjectIndex::from_export(i);
+				std::string path = pkg.object_path(idx);
+				std::transform(path.begin(), path.end(), path.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+				if (path.find(want) == std::string::npos) continue;
+				T3D::T3DDocument doc;
+				doc.blocks.push_back(T3D::export_object(linker, {&pkg, idx}, "Object", options));
+				std::fputs(T3D::serialize(doc).c_str(), stdout);
+			}
+		}
 		return 0;
 	}
 
@@ -1129,6 +1146,7 @@ int main(int argc, char** argv)
 		if (mode == "preview" && argc == 6) return Preview(argv[2], argv[3], argv[4], argv[5]);
 		if (mode == "t3d" && argc == 5) return T3d(argv[2], argv[3], argv[4]);
 		if (mode == "compile" && argc == 4) return Compile(argv[2], argv[3]);
+		if (mode == "compile" && argc == 6 && std::string(argv[4]) == "--t3d") return Compile(argv[2], argv[3], argv[5]);
 		if (mode == "dump-textures" && argc >= 4) {
 			DumpOptions opt;
 			for (int i = 4; i < argc; ++i) {

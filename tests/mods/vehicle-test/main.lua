@@ -57,10 +57,32 @@ local function place(pawn)
     return { x = at.X + math.cos(a) * AHEAD, y = at.Y + math.sin(a) * AHEAD, z = at.Z + 60 }, yaw
 end
 
+-- The engine loads the class without its SimObj default (the simulation object the defaults declare), and a car with no
+-- simulation never drives. Give the class defaults their SimObj back before the first car exists: the wheel shapes take
+-- their parameters from it as they are built.
+-- shortcut: every car of the class shares this one simulation object, fine for one car, give each its own for more
+local function restore_sim()
+    local cls, why = mirage.load_class("classes/MirageCar.uc")
+    if not cls then
+        mirage.error("the car class didn't load: " .. tostring(why))
+        return false
+    end
+    local base = mirage.path(cls):match("^(.*)%.[^.]+$") -- The class's package
+    local defaults = mirage.find("MirageCar " .. base .. ".Default__MirageCar")
+    local sim = mirage.find("TdVehicleSimCar " .. base .. ".Default__MirageCar.SimObject")
+    if not (defaults and sim) then
+        mirage.error("the car's class defaults or SimObject weren't found (" .. base .. ")")
+        return false
+    end
+    if not defaults.SimObj then defaults.SimObj = sim end
+    return true
+end
+
 local function spawn()
     remove()
     local pawn = mirage.pawn()
     if not pawn then return end
+    if not restore_sim() then return end
     local where, yaw = place(pawn)
     car = mirage.spawn("classes/MirageCar.uc", where, { pitch = 0, yaw = yaw, roll = 0 })
     if not car then mirage.error("the car didn't spawn (see the log)") end

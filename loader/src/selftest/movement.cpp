@@ -1019,6 +1019,10 @@ namespace selftest::detail
                 std::string path = car->Class->GetPathName();
                 path.insert(path.rfind('.') + 1, "Default__");
                 const auto *cdo = game::FindObject<Classes::ASVehicle>("MirageCar " + path);
+                const auto *tmpl = game::FindObject<Classes::UObject>("TdVehicleSimCar " + path + ".SimObject");
+                const auto *copy = game::FindObject<Classes::UObject>("TdVehicleSimCar " + car->GetPathName() + ".SimObject");
+                s.notes.push_back(std::string("SimObject template ") + (tmpl ? "exists" : "missing") + ", the car's copy " +
+                                  (copy ? "exists" : "missing") + ", car " + car->GetPathName());
                 s.notes.push_back("class defaults " + path + ": " +
                                   (!cdo ? std::string("not found")
                                         : "SimObj " + (cdo->SimObj ? cdo->SimObj->GetName() : std::string("none")) +
