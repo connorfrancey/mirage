@@ -17,6 +17,30 @@ simulated event PostBeginPlay()
         Mesh.WakeRigidBody();
 }
 
+// bDriverIsVisible only governs the seat's own driver mesh: the player's pawn stays in the world, standing in the
+// car and playing its walk animation. Hide it while it drives (a driving pose needs an animation the game doesn't have).
+function bool DriverEnter(Pawn P)
+{
+    local bool bEntered;
+
+    bEntered = Super.DriverEnter(P);
+    if (bEntered && P != None)
+        P.SetHidden(true);
+    return bEntered;
+}
+
+function bool DriverLeave(bool bForceLeave)
+{
+    local Pawn Leaving;
+    local bool bLeft;
+
+    Leaving = Driver;
+    bLeft = Super.DriverLeave(bForceLeave);
+    if (bLeft && Leaving != None)
+        Leaving.SetHidden(false);
+    return bLeft;
+}
+
 // TdVehicle's camera starts at the seat's camera socket and this mesh has none (it would sit at the world's origin):
 // a chase camera behind and above the car, looking where the driver looks, pulled in when a wall is in the way.
 simulated function bool CalcCamera(float DeltaTime, out Vector out_CamLoc, out Rotator out_CamRot, out float out_FOV)
