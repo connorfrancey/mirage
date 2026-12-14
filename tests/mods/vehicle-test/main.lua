@@ -78,6 +78,12 @@ local function restore_sim()
     return true
 end
 
+-- The main menu has a pawn and a world too: not a place for a car (the world's path starts with the map's name)
+local function in_main_menu()
+    local world = mirage.world()
+    return world ~= nil and string.find(string.lower(mirage.path(world)), "mainmenu", 1, true) ~= nil
+end
+
 local function spawn()
     remove()
     local pawn = mirage.pawn()
@@ -114,7 +120,7 @@ mirage.on("tick", function()
         remove()
         return
     end
-    if want_spawn then
+    if want_spawn and not in_main_menu() then   -- Asked in the menu: wait for a level
         want_spawn = false
         spawn()
     end

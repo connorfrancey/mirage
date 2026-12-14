@@ -83,10 +83,16 @@ simulated function bool CalcCamera(float DeltaTime, out Vector out_CamLoc, out R
     local Vector Pivot, Desired, HitLocation, HitNormal;
     local float Speed, Distance, Blend;
     local int Heading;
+    local Rotator VelRot;
+    local Vector Nose;
 
     Speed = VSize(Velocity);
-    if (Speed > 300.0 && (Velocity Dot Vector(Rotation)) > 0.0)
-        Heading = Rotator(Velocity).Yaw;
+    Nose = Vector(Rotation);
+    if (Speed > 300.0 && (Velocity Dot Nose) > 0.0)
+    {
+        VelRot = Rotator(Velocity);   // Not Rotator(Velocity).Yaw: the member of a call's result crashed the engine's script VM
+        Heading = VelRot.Yaw;
+    }
     else
         Heading = Rotation.Yaw;
 
