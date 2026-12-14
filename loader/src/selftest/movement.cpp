@@ -3,6 +3,7 @@
 #if MIRAGE_GAME
 #include "core/setting.h"
 #include "game/object_cache.h"
+#include "gui.h"
 #include "game/object_query.h"
 #include "game/uobject.h"
 #include "paths.h"
@@ -1000,8 +1001,14 @@ namespace selftest::detail
         if (read().driving)
         {
             const Car start = read();
+            // The menu hidden for the drive, so the screenshots show the game (Documents\EA Games\Mirror's Edge\TdGame\
+            // ScreenShots): a person can see what the car and the driver look like
+            OnRenderThread([] { gui::visible = false; });
+            WaitTicks(5);
             KeyEvent(forward, true);
-            WaitTicks(60);
+            WaitTicks(40);
+            OnGameThread([] { game::ConsoleCommand("shot"); });
+            WaitTicks(20);
             OnGameThread([&]
             {
                 auto *car = findCar();
@@ -1043,9 +1050,12 @@ namespace selftest::detail
                     car->Wheels.Num() > 2 && car->Wheels[2] ? car->Wheels[2]->Steer : 0.f,
                     car->Rotation.Yaw));
             });
-            WaitTicks(45);
+            WaitTicks(5);
+            OnGameThread([] { game::ConsoleCommand("shot"); });
+            WaitTicks(40);
             KeyEvent(right, false);
             KeyEvent(forward, false);
+            OnRenderThread([] { gui::visible = true; });
             const Car turned = read();
             const int dyaw = std::abs(static_cast<int16_t>(static_cast<uint16_t>(turned.yaw - turnStart.yaw)));
             s.notes.push_back(fmt::format("1.5 s of throttle and steering: yaw changed {} ({:.0f} degrees)", dyaw,

@@ -25,19 +25,31 @@ function bool DriverEnter(Pawn P)
 
     bEntered = Super.DriverEnter(P);
     if (bEntered && P != None)
+    {
         P.SetHidden(true);
+        // The view stays on the player's pawn (first person, from inside the car) unless it is pointed at the car: the
+        // car's CalcCamera is the chase camera
+        if (PlayerController(Controller) != None)
+            PlayerController(Controller).SetViewTarget(self);
+    }
     return bEntered;
 }
 
 function bool DriverLeave(bool bForceLeave)
 {
     local Pawn Leaving;
+    local PlayerController PC;
     local bool bLeft;
 
     Leaving = Driver;
+    PC = PlayerController(Controller);
     bLeft = Super.DriverLeave(bForceLeave);
     if (bLeft && Leaving != None)
+    {
         Leaving.SetHidden(false);
+        if (PC != None)
+            PC.SetViewTarget(Leaving);
+    }
     return bLeft;
 }
 
