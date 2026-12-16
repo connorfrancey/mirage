@@ -55,6 +55,9 @@ set(LUA_VERSION v5.4.8)
 # All game hooks are routed through this library.
 set(MIRAGEHOOK_GIT_COMMIT 64d8d303375fede272210cd1db24b5dd9a9ac499)
 
+# MEMID - native mods' embedded identities (fetched when no local checkout is beside this one)
+set(MEMID_GIT_COMMIT 166b4e95cb8afe3b960c92d4d2761711395d1637)
+
 # MirageMath - Mirage's core math library
 
 # mmultiplayer (legacy)

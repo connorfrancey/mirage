@@ -294,16 +294,19 @@ if(TARGET imguizmo)
 endif()
 
 # MEMID (the Mirror's Edge Mod Identifier): native mods' embedded identities, read before their DLL loads
-# (runtime/mod_identity). Its own repository; until it has a remote, the local checkout next to this one is used
-# (-D MIRAGE_MEMID_SOURCE=<path> to point elsewhere). Only its static library is built here.
+# (runtime/mod_identity). Its own repository: a local checkout next to this one is used when there is one
+# (-D MIRAGE_MEMID_SOURCE=<path> to point elsewhere), else MEMID_GIT_COMMIT is fetched (CI). Only its static library is
+# built here.
 if(MIRAGE_GAME)
-    set(MIRAGE_MEMID_SOURCE "${CMAKE_SOURCE_DIR}/../lib/MEMID" CACHE PATH "MEMID's source tree")
-    if(NOT EXISTS "${MIRAGE_MEMID_SOURCE}/CMakeLists.txt")
-        message(FATAL_ERROR "MEMID not found at ${MIRAGE_MEMID_SOURCE}: set MIRAGE_MEMID_SOURCE to its checkout")
+    set(MIRAGE_MEMID_SOURCE "${CMAKE_SOURCE_DIR}/../lib/MEMID" CACHE PATH "MEMID's source tree (missing: fetched)")
+    if(EXISTS "${MIRAGE_MEMID_SOURCE}/CMakeLists.txt")
+        set(_memid_source SOURCE_DIR ${MIRAGE_MEMID_SOURCE})
+    else()
+        set(_memid_source GITHUB_REPOSITORY connorfrancey/MEMID GIT_TAG ${MEMID_GIT_COMMIT})
     endif()
     CPMAddPackage(
             NAME MEMID
-            SOURCE_DIR ${MIRAGE_MEMID_SOURCE}
+            ${_memid_source}
             OPTIONS
                 "MEMID_BUILD_SHARED OFF"
                 "MEMID_BUILD_TOOLS OFF"
