@@ -203,6 +203,8 @@ MIRAGE_AT(menu_slider_value, 760);
 MIRAGE_AT(world_draw_lines, 764);
 MIRAGE_AT(model_mesh, 768);
 MIRAGE_AT(portal_class, 772);
+MIRAGE_AT(material_instance, 776);
+MIRAGE_AT(material_assign, 780);
 static_assert(sizeof(MirageMoveDesc) == 40 && offsetof(MirageMoveDesc, fn) == 12 && offsetof(MirageMoveDesc, anim) == MIRAGE_MOVE_DESC_V1_SIZE);
 static_assert(sizeof(MirageAnimState) == 88 && offsetof(MirageAnimState, position) == 76);
 static_assert(sizeof(MirageMoverDesc) == 44 && offsetof(MirageMoverDesc, scale) == 32);

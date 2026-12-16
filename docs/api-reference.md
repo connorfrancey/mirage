@@ -54,6 +54,7 @@ Every function a mod can call, in `MirageApi`'s order (ABI v1 only grows: entrie
 - [The game's options menu](#the-games-options-menu) (2)
 - [The mod's own 3D lines](#the-mods-own-3d-lines) (1)
 - [The mod's models as meshes](#the-mods-models-as-meshes) (2)
+- [Materials](#materials) (2)
 - [Types](#types)
 
 ## Basics
@@ -1607,6 +1608,24 @@ MirageObject*(MIRAGE_CALL* portal_class)(const char* name);
 ```
 
 The engine class by short name: PortalTeleporter, PortalMarker, PortalVolume, SceneCapturePortalActor, SceneCapturePortalComponent, SceneCaptureReflectActor, SceneCaptureReflectComponent, SceneCaptureActor, or SceneCaptureComponent. Returns NULL if the name is unknown or the class is unavailable. Game thread.
+
+## Materials
+
+### `material_instance`
+
+```c
+MirageObject*(MIRAGE_CALL* material_instance)(MirageMod* mod, MirageObject* parent);
+```
+
+A new MaterialInstanceConstant of `parent` (a Material or a material instance), the mod's own: kept from the garbage collector until the mod unloads (object_keep). Its parameters are set with its own functions through call_begin: SetScalarParameterValue, SetVectorParameterValue, SetTextureParameterValue. NULL if `parent` isn't a material (the log says why). Game thread.
+
+### `material_assign`
+
+```c
+int32_t(MIRAGE_CALL* material_assign)(MirageMod* mod, MirageObject* component, int32_t element, MirageObject* material);
+```
+
+`material` on element `element` of a MeshComponent (NULL: the mesh's own material again). Recorded like an object_set: in the open transaction, else in one of its own, so change_revert and the mod's unload put back the material it replaced. 1, or 0 when it isn't a mesh component, the element doesn't exist or `material` isn't a material (the log says why). Game thread.
 
 ## Types
 

@@ -1502,6 +1502,69 @@ namespace mirage::mods
             return mesh ? Handle(mesh) : nullptr;
         }
 
+        // ---- Materials (step 51) ------------------------------------------------------------------------------------
+        MirageObject * MIRAGE_CALL MaterialInstance(MirageMod* mod, MirageObject* parent)
+        {
+            if (!mod || !game::IsGameThread()) return nullptr;
+            Classes::UObject* p = Obj(parent);
+            if (!Alive(p) || !p->IsA(Classes::UMaterialInterface::StaticClass()))
+            {
+                spdlog::error("[mod {}] material_instance: the parent isn't a material", mod->id);
+                return nullptr;
+            }
+            Classes::UObject* transient = game::FindByPath("Transient");
+            auto* mic = transient
+                            ? game::Construct(Classes::UMaterialInstanceConstant::StaticClass(), transient)
+                            : nullptr;
+            const auto parented = [&]
+            {
+                call::Params set(mic, "SetParent");
+                return set.Valid() && set.Set("NewParent", p) && call::Call(mic, set);
+            };
+            if (!mic || !parented())
+            {
+                spdlog::error("[mod {}] material_instance of {}: it couldn't be made", mod->id, p->GetName());
+                return nullptr;
+            }
+            ObjectKeep(mod, Handle(mic), 1); // The mod's until it unloads (mod->kept)
+            return Handle(mic);
+        }
+
+        int32_t MIRAGE_CALL MaterialAssign(MirageMod* mod, MirageObject* component, int32_t element,
+                                           MirageObject* material)
+        {
+            if (!mod || !game::IsGameThread()) return 0;
+            Classes::UObject* c = Obj(component);
+            Classes::UObject* m = Obj(material);
+            if (!Alive(c) || !c->IsA(Classes::UMeshComponent::StaticClass()))
+                return KismetFail(mod, "material_assign", "not a mesh component");
+            if (m && (!Alive(m) || !m->IsA(Classes::UMaterialInterface::StaticClass())))
+                return KismetFail(mod, "material_assign", "not a material");
+            auto* mesh = static_cast<Classes::UMeshComponent *>(c);
+            call::Params count(mesh, "GetNumElements");
+            if (!count.Valid() || !call::Call(mesh, count)) return KismetFail(mod, "material_assign", "no elements");
+            if (element < 0 || element >= count.GetInt("ReturnValue"))
+                return KismetFail(mod, "material_assign", fmt::format("{} has no element {}", c->GetName(), element));
+            // The override it replaces (none: the mesh's own material), put back on revert
+            Classes::UObject* old = element < static_cast<int32_t>(mesh->Materials.Num())
+                                        ? mesh->Materials[static_cast<std::size_t>(element)]
+                                        : nullptr;
+            const auto assign = [](Classes::UObject* on, int32_t at, Classes::UObject* to)
+            {
+                call::Params set(on, "SetMaterial");
+                return set.Valid() && set.Set("ElementIndex", at) && set.Set("Material", to) && call::Call(on, set);
+            };
+            if (!assign(mesh, element, m)) return KismetFail(mod, "material_assign", "SetMaterial didn't run");
+            RecordEdit(mod, fmt::format("material {}[{}]", c->GetName(), element),
+                       [hc = HandleOf(component), ho = HandleOf(Handle(old)), hadOld = old != nullptr, element, assign]
+                       {
+                           Classes::UObject* on = Obj(HandleObject(&hc));
+                           Classes::UObject* was = hadOld ? Obj(HandleObject(&ho)) : nullptr;
+                           return on && (!hadOld || was) && assign(on, element, was);
+                       });
+            return 1;
+        }
+
         int32_t MIRAGE_CALL PhysicsCollisionGet(MirageObject* actor)
         {
             if (!game::IsGameThread()) return -1;

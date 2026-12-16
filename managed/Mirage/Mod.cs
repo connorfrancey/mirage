@@ -270,6 +270,21 @@ namespace Mirage
         }
 
         /// <summary>
+        /// A new MaterialInstanceConstant of the material <paramref name="parent"/>, the mod's own until it unloads. Set its
+        /// parameters with its own functions (SetScalarParameterValue, SetVectorParameterValue, SetTextureParameterValue).
+        /// Not valid when <paramref name="parent"/> isn't a material. Game thread.
+        /// </summary>
+        public GameObject MaterialInstance(GameObject parent) =>
+            new GameObject(Bridge.Api->material_instance(Handle, parent.Handle));
+
+        /// <summary>
+        /// <paramref name="material"/> (default: the mesh's own) on element <paramref name="element"/> of a mesh component,
+        /// put back on revert and when the mod unloads. False when it can't (the log says why). Game thread.
+        /// </summary>
+        public bool SetMaterial(GameObject component, int element, GameObject material = default) =>
+            Bridge.Api->material_assign(Handle, component.Handle, element, material.Handle) != 0;
+
+        /// <summary>
         /// Plays a WAV file of the mod's folder ("sounds/x.wav": PCM, 8 or 16 bit, mono or stereo) at
         /// <paramref name="volume"/> (0 to 1), until <see cref="SoundStop"/> when <paramref name="loop"/>. A handle, or 0
         /// when it can't (the log says why). Stopped when the mod unloads. Any thread.

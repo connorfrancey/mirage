@@ -207,6 +207,69 @@ namespace selftest::detail
         End(s);
     }
 
+    // The player's view turned to `yaw` (level), waited for until the camera renders it, then a few frames more; put back
+    // where it was when this goes out of scope
+    struct ViewTurn
+    {
+        int yawWas = 0, pitchWas = 0;
+
+        explicit ViewTurn(int yaw)
+        {
+            const int want = yaw & 0xFFFF;
+            OnGameThread([&]
+            {
+                if (auto *pc = game::Controller())
+                {
+                    yawWas = pc->Rotation.Yaw;
+                    pitchWas = pc->Rotation.Pitch;
+                    pc->Rotation.Yaw = want;
+                    pc->Rotation.Pitch = 0;
+                }
+            });
+            // The camera turns over a few frames
+            WaitFor(3.0, [&]
+            {
+                bool facing = false;
+                OnGameThread([&]
+                {
+                    auto *pc = game::Controller();
+                    if (!pc || !pc->PlayerCamera) return;
+                    const auto &r = pc->PlayerCamera->CameraCache.POV.Rotation;
+                    const int off = std::abs(((r.Yaw - want) & 0xFFFF) > 32768
+                                                 ? ((r.Yaw - want) & 0xFFFF) - 65536
+                                                 : (r.Yaw - want) & 0xFFFF);
+                    const int pitch = std::abs((r.Pitch & 0xFFFF) > 32768
+                                                   ? (r.Pitch & 0xFFFF) - 65536
+                                                   : r.Pitch & 0xFFFF);
+                    facing = off < 600 && pitch < 1500;
+                });
+                return facing;
+            });
+            WaitTicks(3);
+        }
+
+        ~ViewTurn()
+        {
+            OnGameThread([&]
+            {
+                if (auto *pc = game::Controller())
+                {
+                    pc->Rotation.Yaw = yawWas;
+                    pc->Rotation.Pitch = pitchWas;
+                }
+            });
+        }
+    };
+
+    // The drawn frame's colour (0x00RRGGBB) at (x, y), fractions of the frame; 0 if no probe came back
+    std::uint32_t ProbePixel(float x, float y)
+    {
+        std::uint32_t argb = 0;
+        postfx::Probe(x, y);
+        WaitFor(3.0, [&] { return postfx::ProbeResult(&argb); });
+        return argb;
+    }
+
     // Step 31's models, with tests/mods/model-test: Blender's Suzanne (glTF, converted by `mirage model --convert`) placed by
     // a level layer as a DynamicSMActor_Spawnable at twice her size. The runtime builds her package on a worker and the
     // engine loads it; the actor shows the mesh named after the file. Then the player is dropped onto her head: standing
@@ -321,48 +384,8 @@ namespace selftest::detail
         std::uint32_t centre = 0;
         if (crateActor)
         {
-            int yawWas = 0, pitchWas = 0;
-            OnGameThread([&]
-            {
-                if (auto *pc = game::Controller())
-                {
-                    yawWas = pc->Rotation.Yaw;
-                    pitchWas = pc->Rotation.Pitch;
-                    pc->Rotation.Yaw = (yaw - 16384) & 0xFFFF;
-                    pc->Rotation.Pitch = 0;
-                }
-            });
-            // The camera turns over a few frames: wait until the view it renders faces the crate, then a frame more
-            const int want = (yaw - 16384) & 0xFFFF;
-            WaitFor(3.0, [&]
-            {
-                bool facing = false;
-                OnGameThread([&]
-                {
-                    auto *pc = game::Controller();
-                    if (!pc || !pc->PlayerCamera) return;
-                    const auto &r = pc->PlayerCamera->CameraCache.POV.Rotation;
-                    const int off = std::abs(((r.Yaw - want) & 0xFFFF) > 32768
-                                                 ? ((r.Yaw - want) & 0xFFFF) - 65536
-                                                 : (r.Yaw - want) & 0xFFFF);
-                    const int pitch = std::abs((r.Pitch & 0xFFFF) > 32768
-                                                   ? (r.Pitch & 0xFFFF) - 65536
-                                                   : r.Pitch & 0xFFFF);
-                    facing = off < 600 && pitch < 1500;
-                });
-                return facing;
-            });
-            WaitTicks(3);
-            postfx::Probe(0.5f, 0.6f); // Below the middle: the game's reticle dot is in it
-            WaitFor(3.0, [&] { return postfx::ProbeResult(&centre); });
-            OnGameThread([&]
-            {
-                if (auto *pc = game::Controller())
-                {
-                    pc->Rotation.Yaw = yawWas;
-                    pc->Rotation.Pitch = pitchWas;
-                }
-            });
+            const ViewTurn turn((yaw - 16384) & 0xFFFF);
+            centre = ProbePixel(0.5f, 0.6f); // Below the middle: the game's reticle dot is in it
         }
         const int cr = (centre >> 16) & 0xFF, cg = (centre >> 8) & 0xFF, cb = centre & 0xFF;
         s.notes.push_back(fmt::format(
@@ -472,6 +495,158 @@ namespace selftest::detail
             if (auto *pawn = game::Pawn()) pawn->SetLocation(home);
             mirage::layers::Write("profile-lua", {}, &error);
         });
+        for (const auto &m: mirage::mods::List())
+            if (m.id == "profile-lua")
+            {
+                std::error_code ec;
+                std::filesystem::remove(m.dir / "levels" / (map + ".toml"), ec);
+                std::filesystem::remove(m.dir / "levels", ec);
+            }
+        WaitPlayerReady(10.0);
+        End(s);
+    }
+
+    // Step 51's materials at runtime, from Lua (profile-lua, through the console): model-test's crate (blue inside a white
+    // border) is placed at the player's left by a level layer; the mod makes a MaterialInstanceConstant of the crate's own
+    // material (mirage.material), points its diffuse at the engine's white texture (mirage.call SetTextureParameterValue)
+    // and puts it on the crate in a transaction (mirage.set_material). Facing the crate, the view turns from blue toward
+    // white (the level's light is dim and bluish). mirage.revert puts the crate's own material back: the view is blue again.
+    void TestMaterials()
+    {
+        Step &s = Begin("Mirage materials");
+        Probe p(s);
+        WaitPlayerReady(10.0);
+        mirage::layers::EditActor crate;
+        crate.name = "MaterialCrate";
+        crate.cls = "Engine.DynamicSMActor_Spawnable";
+        crate.scale = 2.f;
+        crate.mesh = "model-test:models/crate.obj";
+        std::string map, error;
+        int yaw = 0;
+        OnGameThread([&]
+        {
+            map = mirage::layers::CurrentMap();
+            if (auto *pawn = game::Pawn())
+            {
+                yaw = pawn->Rotation.Yaw & 0xFFFF;
+                const float rad = static_cast<float>(yaw) * 6.2831853f / 65536.f;
+                crate.location[0] = pawn->Location.X + std::sin(rad) * 300.f; // A quarter turn left
+                crate.location[1] = pawn->Location.Y - std::cos(rad) * 300.f;
+                crate.location[2] = pawn->Location.Z + pawn->BaseEyeHeight;
+            }
+            mirage::layers::Write("profile-lua", {crate}, &error);
+        });
+        // The crate's mesh component (game thread; nullptr until its mesh is there), and the name of its material now
+        // (GetMaterial of element 0)
+        const auto crateMesh = [&]() -> Classes::UObject *
+        {
+            auto *a = mirage::layers::Find("profile-lua", crate.name);
+            if (!a || !a->IsA(Classes::ADynamicSMActor::StaticClass())) return nullptr;
+            auto *c = static_cast<Classes::ADynamicSMActor *>(a)->StaticMeshComponent;
+            return c && c->StaticMesh ? c : nullptr;
+        };
+        Classes::UObject *component = nullptr;
+        std::string fullName;
+        const auto material = [&]
+        {
+            std::string name;
+            OnGameThread([&]
+            {
+                Classes::UObject *c = crateMesh();
+                if (!c) return;
+                mirage::call::Params get(c, "GetMaterial");
+                get.Set("ElementIndex", std::int32_t{0});
+                Classes::UObject *m = nullptr;
+                if (get.Valid() && mirage::call::Call(c, get) && get.GetRaw("ReturnValue", &m, sizeof m) && m)
+                    name = m->GetName();
+            });
+            return name;
+        };
+        WaitFor(60.0, [&]
+        {
+            OnGameThread([&]
+            {
+                component = crateMesh();
+                if (component) fullName = component->GetFullName();
+            });
+            return component != nullptr;
+        });
+        if (!component)
+            p.Problem("the crate didn't come into play: " + (error.empty() ? std::string("the log says why") : error));
+        else
+        {
+            const auto colour = [](std::uint32_t c)
+            {
+                return fmt::format("{} {} {}", (c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
+            };
+            const auto blue = [](std::uint32_t c)
+            {
+                const int r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
+                return b > r + 40 && b > g + 20;
+            };
+            // The crate's own diffuse is blue; the white texture under the level's dim, bluish light still draws bluish,
+            // but red and green come up: blue over red falls to under half, and red and green are 10 brighter
+            const auto whiter = [](std::uint32_t was, std::uint32_t now)
+            {
+                const int r0 = (was >> 16) & 0xFF, g0 = (was >> 8) & 0xFF, b0 = was & 0xFF;
+                const int r = (now >> 16) & 0xFF, g = (now >> 8) & 0xFF, b = now & 0xFF;
+                return b * std::max(r0, 1) * 2 < b0 * std::max(r, 1) && r >= r0 + 10 && g >= g0 + 10;
+            };
+            const auto same = [](std::uint32_t a, std::uint32_t b)
+            {
+                for (int shift: {16, 8, 0})
+                    if (std::abs(static_cast<int>((a >> shift) & 0xFF) - static_cast<int>((b >> shift) & 0xFF)) > 8)
+                        return false;
+                return true;
+            };
+            const auto eval = [](const std::string &code)
+            {
+                mirage::mods::EvalResult r;
+                OnGameThread([&] { r = mirage::mods::Eval("profile-lua", code); });
+                return r;
+            };
+            const ViewTurn turn((yaw - 16384) & 0xFFFF);
+            const std::string own = material();
+            const std::uint32_t before = ProbePixel(0.5f, 0.6f); // Below the middle: the game's reticle dot is in it
+            const mirage::mods::EvalResult made = eval(fmt::format(R"(
+                local c = mirage.find("{1}")
+                local mic = mirage.material(mirage.call(c, "GetMaterial", {{ ElementIndex = 0 }}))
+                if not mic then return "no instance" end
+                local white = mirage.find("Texture2D EngineResources.WhiteSquareTexture")
+                mirage.call(mic, "SetTextureParameterValue", {{ ParameterName = "{0}", Value = white }})
+                print("white texture " .. tostring(white) .. ", the instance's {0}: " .. tostring(mic.TextureParameterValues[1] and mic.TextureParameterValues[1].ParameterValue))
+                local ok
+                selftest_material = mirage.transaction("selftest material", function() ok = mirage.set_material(c, 0, mic) end)
+                return ok and "assigned" or "not assigned")", mirage::models::kTexturedParameter, fullName));
+            WaitTicks(3);
+            const std::string assigned = material();
+            const std::uint32_t during = ProbePixel(0.5f, 0.6f);
+            const mirage::mods::EvalResult reverted = eval("return mirage.revert(selftest_material)");
+            WaitTicks(3);
+            const std::string back = material();
+            const std::uint32_t after = ProbePixel(0.5f, 0.6f);
+            s.notes.push_back(fmt::format(
+                "the crate's material '{}', the view {}; the mod's instance: {} ({}), material '{}', the view {}; "
+                "reverted ({} put back): material '{}', the view {}", own, colour(before),
+                made.ok ? made.value : made.error, made.printed, assigned, colour(during),
+                reverted.ok ? reverted.value : reverted.error, back, colour(after)));
+            if (!blue(before)) p.Problem("the crate in view isn't blue before the mod's material: " + colour(before));
+            if (!made.ok || made.value != "assigned")
+                p.Problem("the mod's material wasn't assigned: " + (made.ok ? made.value : made.error));
+            else
+            {
+                if (assigned == own || assigned.find("MaterialInstanceConstant") == std::string::npos)
+                    p.Problem("the crate's material is '" + assigned + "', not the mod's new instance");
+                if (!whiter(before, during))
+                    p.Problem("the crate in view didn't turn from its blue toward white with the mod's material: " +
+                              colour(before) + " to " + colour(during));
+            }
+            if (back != own) p.Problem("after revert the crate's material is '" + back + "', not its own '" + own + "'");
+            if (!blue(after) || !same(before, after))
+                p.Problem("the crate in view isn't its blue again after revert: " + colour(after) + ", was " +
+                          colour(before));
+        }
+        OnGameThread([&] { mirage::layers::Write("profile-lua", {}, &error); });
         for (const auto &m: mirage::mods::List())
             if (m.id == "profile-lua")
             {

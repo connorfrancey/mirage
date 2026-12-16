@@ -523,6 +523,7 @@ namespace selftest
                 {"Mirage class states", &TestClassStates, false},
                 {"Mirage path building", &TestPathBuilding, false, true},
                 {"Mirage models", &TestModels, false},
+                {"Mirage materials", &TestMaterials, false},
                 {"Mirage Field Lab", &TestFieldLab, false},
 #if MIRAGE_FEATURE_TAS
                 {"Mirage TAS 2.0", &TestTasEngine, false},

@@ -406,6 +406,10 @@ namespace mirage::mods
 
         static int ModelFn(lua_State* L);
 
+        static int MaterialFn(lua_State* L);
+
+        static int SetMaterialFn(lua_State* L);
+
         static int SoundPlayFn(lua_State* L);
 
         static int SoundStopFn(lua_State* L);

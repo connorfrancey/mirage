@@ -113,6 +113,10 @@ namespace mirage::mods::game_api
 
     MirageObject * MIRAGE_CALL ModelMesh(MirageMod* mod, const char* file, int32_t* pending);
 
+    MirageObject * MIRAGE_CALL MaterialInstance(MirageMod* mod, MirageObject* parent);
+
+    int32_t MIRAGE_CALL MaterialAssign(MirageMod* mod, MirageObject* component, int32_t element, MirageObject* material);
+
     int32_t MIRAGE_CALL PhysicsCollisionGet(MirageObject* actor);
 
     int32_t MIRAGE_CALL PhysicsCollisionSet(MirageMod* mod, MirageObject* actor, uint32_t flags);

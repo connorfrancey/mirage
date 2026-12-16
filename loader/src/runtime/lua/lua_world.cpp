@@ -209,6 +209,34 @@ namespace mirage::mods
         return 2;
     }
 
+    // mirage.material(parent): a new MaterialInstanceConstant of the material `parent`, the mod's own until it unloads,
+    // or nil. Its parameters are set with mirage.call (SetScalarParameterValue, SetVectorParameterValue,
+    // SetTextureParameterValue)
+    int LuaMod::MaterialFn(lua_State* L)
+    {
+        LuaMod& self = Self(L);
+        if (!MIRAGE_API_HAS(self.api_, material_instance)) return
+                luaL_error(L, "mirage.material: this runtime has no material instances");
+        MirageObject* mic = self.api_->material_instance(self.mod_, CheckObject(L, 1));
+        if (mic) PushObject(L, mic);
+        else lua_pushnil(L);
+        return 1;
+    }
+
+    // mirage.set_material(component, element, material): `material` (nil: the mesh's own) on a mesh component's element,
+    // put back on mirage.revert and unload. true, or false (the log says why)
+    int LuaMod::SetMaterialFn(lua_State* L)
+    {
+        LuaMod& self = Self(L);
+        if (!MIRAGE_API_HAS(self.api_, material_assign)) return
+                luaL_error(L, "mirage.set_material: this runtime can't assign materials");
+        MirageObject* component = CheckObject(L, 1);
+        const auto element = static_cast<int32_t>(luaL_checkinteger(L, 2));
+        MirageObject* material = lua_isnoneornil(L, 3) ? nullptr : CheckObject(L, 3);
+        lua_pushboolean(L, self.api_->material_assign(self.mod_, component, element, material) != 0);
+        return 1;
+    }
+
     // mirage.spawn(class, {x, y, z}, {pitch, yaw, roll}): an actor (destroyed on revert and unload), or nil. class: the
     // mod's "classes/X.uc", another mod's "mirage-ai:classes/MirageBot.uc", or "Engine.Trigger"
     int LuaMod::SpawnFn(lua_State* L)
@@ -1258,6 +1286,7 @@ namespace mirage::mods
                                       {"impulse", LuaMod::ImpulseFn},
                                       {"force", LuaMod::ForceFn}, {"spawn_prop", LuaMod::SpawnPropFn},
                                       {"spawn", LuaMod::SpawnFn}, {"model", LuaMod::ModelFn},
+                                      {"material", LuaMod::MaterialFn}, {"set_material", LuaMod::SetMaterialFn},
                                       {"collision", LuaMod::CollisionFn}, {"set_collision", LuaMod::SetCollisionFn},
                                       {"trace", LuaMod::TraceFn},
                                       {"camera", LuaMod::CameraFn}, {"world_to_screen", LuaMod::WorldToScreenFn},

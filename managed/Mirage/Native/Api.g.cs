@@ -201,6 +201,8 @@ namespace Mirage.Native
         public delegate* unmanaged[Cdecl]<void*, void*, uint, void> world_draw_lines;
         public delegate* unmanaged[Cdecl]<void*, byte*, void*, void*> model_mesh;
         public delegate* unmanaged[Cdecl]<byte*, void*> portal_class;
+        public delegate* unmanaged[Cdecl]<void*, void*, void*> material_instance;
+        public delegate* unmanaged[Cdecl]<void*, void*, int, void*, int> material_assign;
     }
 
     [StructLayout(LayoutKind.Sequential)]

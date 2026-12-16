@@ -212,6 +212,7 @@ namespace selftest::detail
     void TestMirageTextures();
     void TestMirageResourcePacks();
     void TestModels();
+    void TestMaterials();
     void TestMeshReplacement();
     void TestArms();
     void TestSound();

@@ -1221,6 +1221,19 @@ typedef struct MirageApi {
      * SceneCapturePortalComponent, SceneCaptureReflectActor, SceneCaptureReflectComponent, SceneCaptureActor,
      * or SceneCaptureComponent. Returns NULL if the name is unknown or the class is unavailable. Game thread. */
     MirageObject*(MIRAGE_CALL* portal_class)(const char* name);
+
+    /* ---- Materials (step 51) */
+    /* A new MaterialInstanceConstant of `parent` (a Material or a material instance), the mod's own: kept from the
+     * garbage collector until the mod unloads (object_keep). Its parameters are set with its own functions through
+     * call_begin: SetScalarParameterValue, SetVectorParameterValue, SetTextureParameterValue. NULL if `parent` isn't a
+     * material (the log says why). Game thread. */
+    MirageObject*(MIRAGE_CALL* material_instance)(MirageMod* mod, MirageObject* parent);
+    /* `material` on element `element` of a MeshComponent (NULL: the mesh's own material again). Recorded like an
+     * object_set: in the open transaction, else in one of its own, so change_revert and the mod's unload put back the
+     * material it replaced. 1, or 0 when it isn't a mesh component, the element doesn't exist or `material` isn't a
+     * material (the log says why). Game thread. */
+    int32_t(MIRAGE_CALL* material_assign)(MirageMod* mod, MirageObject* component, int32_t element,
+                                          MirageObject* material);
 } MirageApi;
 
 #define MIRAGE_SOUND_LOOP 0x1u
