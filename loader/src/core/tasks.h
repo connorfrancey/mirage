@@ -48,8 +48,8 @@ namespace tasks
 	void Stop();						// Cancels what is queued, waits for the running ones, joins the workers
 	bool Running();
 
-	// Work-stealing parallel-for backed by enkiTS (runs inline when tasks::Start() has not been called).
-	// `fn(start, end, threadNum)` processes the half-open index range [start, end).
+	/// Work-stealing parallel-for backed by enkiTS (runs inline when tasks::Start() has not been called).
+	/// `fn(start, end, threadNum)` processes the half-open index range [start, end).
 	void ParallelFor(std::uint32_t count, std::uint32_t minRange,
 	                 const std::function<void(std::uint32_t start, std::uint32_t end, std::uint32_t threadNum)>& fn);
 

@@ -27,7 +27,7 @@
 namespace rmath
 {
     constexpr float kPi = 3.14159265358979323846f;
-    constexpr float kEpsilon = 1e-8f;
+    constexpr float kEpsilon = 1e-8f; ///< Below this a length or determinant counts as zero
 
     // ============================================================
     // Vector
@@ -38,8 +38,8 @@ namespace rmath
     {
         float x = 0.f, y = 0.f, z = 0.f;
 
-        constexpr Vec3() = default;
-        constexpr Vec3(float x, float y, float z) : x(x), y(y), z(z) {}
+        constexpr Vec3() = default;                                      ///< The zero vector
+        constexpr Vec3(float x, float y, float z) : x(x), y(y), z(z) {}  ///< From its components
     };
 
     inline Vec3 operator+(Vec3 a, Vec3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }

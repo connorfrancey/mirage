@@ -16,7 +16,7 @@ namespace rmesh {
     struct Vertex {
         float x, y, z;
         std::uint32_t color;        // 0xAARRGGBB (D3DCOLOR)
-        bool operator==(const Vertex&) const = default;
+        bool operator==(const Vertex&) const = default; ///< Equal position and colour
     };
 
     struct MeshData {

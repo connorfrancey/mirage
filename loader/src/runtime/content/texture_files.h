@@ -106,20 +106,22 @@ namespace mirage::textures
     // A model file (.glb, .gltf, .fbx, .obj): a mesh's replacement, read from its converted <file>.mmesh
     bool IsModelFile(const std::filesystem::path& file);
 
+    /// A sound file (Ogg): a sound's replacement.
     bool IsSoundFile(const std::filesystem::path& file);
 
+    /// A texture in a resource pack: the pack's reader and the texture's entry in it.
     struct PackTextureRef
     {
-        std::shared_ptr<const packs::PackReader> reader;
-        const packs::TextureEntry* entry = nullptr;
-        explicit operator bool() const { return reader != nullptr && entry != nullptr; }
+        std::shared_ptr<const packs::PackReader> reader; ///< Keeps the pack open
+        const packs::TextureEntry* entry = nullptr;      ///< Owned by `reader`
+        explicit operator bool() const { return reader != nullptr && entry != nullptr; } ///< Both set
     };
 
     struct Replacement
     {
         std::string path; // Lowercase object path (NormalizePath)
         std::filesystem::path file; // File-based replacement (image, model or Ogg)
-        PackTextureRef pack; // Resource-pack texture replacement (when set, `file` is unused)
+        PackTextureRef pack; ///< Resource-pack texture replacement (when set, `file` is unused)
     };
 
     struct Overlay

@@ -782,8 +782,11 @@ namespace mirage
 	}
 
 	// ---- TAS 2.0 (api.h tas_*) -------------------------------------------------------------------------------------
+	/// True when the runtime's TAS engine found its hooks.
 	inline bool TasAvailable() { return MIRAGE_API_HAS(&Api(), tas_available) && Api().tas_available() != 0; }
+	/// The TAS session: 0 none, 1 recording, 2 playing back.
 	inline int32_t TasSession() { return MIRAGE_API_HAS(&Api(), tas_session) ? Api().tas_session() : 0; }
+	/// The TAS engine's status as JSON ("{}" without the engine).
 	inline std::string TasStatusJson()
 	{
 		if (!MIRAGE_API_HAS(&Api(), tas_status)) return "{}";
@@ -792,19 +795,24 @@ namespace mirage
 		out.resize((std::min)(static_cast<std::size_t>(Api().tas_status(out.data(), static_cast<uint32_t>(out.size()))), out.size() - 1));
 		return out;
 	}
+	/// Sets the TAS engine's options from JSON.
 	inline void TasSetOptionsJson(const std::string& json)
 	{
 		if (MIRAGE_API_HAS(&Api(), tas_set_options)) Api().tas_set_options(json.c_str());
 	}
+	/// Runs a MIRAGE_TAS_* command on the game thread; `arg` as that command documents. 0 without the engine.
 	inline int32_t TasCommand(int32_t cmd, int64_t arg = 0)
 	{
 		return MIRAGE_API_HAS(&Api(), tas_command) ? Api().tas_command(cmd, arg) : 0;
 	}
+	/// Starts recording from `startKind`, with the console command, map or checkpoint that start needs.
 	inline void TasRecord(int32_t startKind, const std::string& command = {}, const std::string& map = {}, const std::string& checkpoint = {})
 	{
 		if (MIRAGE_API_HAS(&Api(), tas_record)) Api().tas_record(startKind, command.c_str(), map.c_str(), checkpoint.c_str());
 	}
+	/// A number that changes whenever the replay does.
 	inline uint64_t TasReplayRevision() { return MIRAGE_API_HAS(&Api(), tas_replay_revision) ? Api().tas_replay_revision() : 0; }
+	/// The replay in the .merp format (empty without one).
 	inline std::string TasReplayBytes()
 	{
 		if (!MIRAGE_API_HAS(&Api(), tas_replay_get)) return {};
@@ -814,10 +822,12 @@ namespace mirage
 		Api().tas_replay_get(out.data(), sz);
 		return out;
 	}
+	/// Replaces the replay with .merp `bytes`. True when it was replaced.
 	inline bool TasSetReplayBytes(const std::string& bytes)
 	{
 		return MIRAGE_API_HAS(&Api(), tas_replay_set) && Api().tas_replay_set(bytes.data(), static_cast<uint32_t>(bytes.size())) != 0;
 	}
+	/// What may desync a playback, as a JSON array ("[]" without the engine).
 	inline std::string TasPreflightJson()
 	{
 		if (!MIRAGE_API_HAS(&Api(), tas_preflight)) return "[]";

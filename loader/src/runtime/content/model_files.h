@@ -92,13 +92,13 @@ namespace mirage::models
                       const std::filesystem::path& out,
                       std::string* error = nullptr, const std::string& defaultMaterial = kDefaultMaterial);
 
-    // `mesh`, a skinned model, as the replacement (MakeSkeletalMesh) of the SkeletalMesh `meshPath` ("Group.Name", no
-    // package) of the cooked package `source`, written alone to `out` as its export named after the mesh. Everything the
-    // mesh refers to (materials, physics asset, ...) stays the original package's, as imports the engine finds in memory
-    // beside the original mesh: loading it reads one mesh, not a copy of the whole package. A section the file gives
-    // textures of its own (and no game material's name) gets them instead of the original's material, as a static
-    // mesh's do (kTexturedParent, written into the package after the mesh). `linker` has the game's
-    // CookedPC as a search path. False and `error` if it can't be built (a property this can't move between packages).
+    /// `mesh`, a skinned model, as the replacement (MakeSkeletalMesh) of the SkeletalMesh `meshPath` ("Group.Name", no
+    /// package) of the cooked package `source`, written alone to `out` as its export named after the mesh. Everything the
+    /// mesh refers to (materials, physics asset, ...) stays the original package's, as imports the engine finds in memory
+    /// beside the original mesh: loading it reads one mesh, not a copy of the whole package. A section the file gives
+    /// textures of its own (and no game material's name) gets them instead of the original's material, as a static
+    /// mesh's do (kTexturedParent, written into the package after the mesh). `linker` has the game's
+    /// CookedPC as a search path. False and `error` if it can't be built (a property this can't move between packages).
     bool BuildSkeletalPackage(UnrealLib::Linker& linker, const std::filesystem::path& source, const std::string& meshPath,
                               const MeshData& mesh, const std::filesystem::path& out, std::string* error = nullptr);
 }
