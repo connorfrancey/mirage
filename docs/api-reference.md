@@ -54,7 +54,7 @@ Every function a mod can call, in `MirageApi`'s order (ABI v1 only grows: entrie
 - [The game's options menu](#the-games-options-menu) (2)
 - [The mod's own 3D lines](#the-mods-own-3d-lines) (1)
 - [The mod's models as meshes](#the-mods-models-as-meshes) (2)
-- [Materials](#materials) (2)
+- [Materials](#materials) (3)
 - [Types](#types)
 
 ## Basics
@@ -1626,6 +1626,14 @@ int32_t(MIRAGE_CALL* material_assign)(MirageMod* mod, MirageObject* component, i
 ```
 
 `material` on element `element` of a MeshComponent (NULL: the mesh's own material again). Recorded like an object_set: in the open transaction, else in one of its own, so change_revert and the mod's unload put back the material it replaced. 1, or 0 when it isn't a mesh component, the element doesn't exist or `material` isn't a material (the log says why). Game thread.
+
+### `texture_file`
+
+```c
+MirageObject*(MIRAGE_CALL* texture_file)(MirageMod* mod, const char* file, int32_t* pending);
+```
+
+An image file of the mod ("textures/x.png": PNG, JPEG, TGA, BMP or DDS) as a game Texture2D, for a material instance's texture parameter. Built the first time in the background: NULL with *pending = 1 until it is ready (ask again on a later tick), NULL with *pending = 0 when it can't be (the log says why, once). A changed file is built again. Game thread.
 
 ## Types
 

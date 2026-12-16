@@ -1099,6 +1099,7 @@ namespace mirage::mods
             game_api::PostfxCreate, game_api::PostfxSet, game_api::PostfxEnable, game_api::PostfxError,
             game_api::MenuSlider, game_api::MenuSliderValue, world::DrawLines, game_api::ModelMesh,
             game_api::PortalClass, game_api::MaterialInstance, game_api::MaterialAssign,
+            game_api::TextureFile,
         };
 
         // ---- Loading -----------------------------------------------------------------------------------------------

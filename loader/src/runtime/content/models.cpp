@@ -22,6 +22,7 @@
 #include <chrono>
 #include <cstdio>
 #include <fstream>
+#include <functional>
 #include <future>
 #include <map>
 #include <memory>
@@ -35,17 +36,17 @@ namespace mirage::models
     {
         struct Build
         {
-            fs::file_time_type stamp; // The .mmesh's, when the build started
+            fs::file_time_type stamp; // The source files', when the build started
             std::future<std::pair<std::string, fs::path> > result; // The error ("" when built) and the package
             bool done = false;
             std::string error;
             fs::path package;
-            std::string meshName;
-            Classes::UStaticMesh* mesh = nullptr;
+            std::string name; // The object's in the package
+            Classes::UObject* object = nullptr;
             int slot = -1;
         };
 
-        std::map<std::string, Build> g_builds; // By the model file's path
+        std::map<std::string, Build> g_builds; // By the source file's path
         std::mutex g_buildLock; // One build at a time (UnrealLib reads the game's packages)
 
         // A name the engine takes: letters, digits and underscores, not starting with a digit
@@ -88,6 +89,85 @@ namespace mirage::models
                          std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
             return {};
         }
+
+        // The package for image `file`, built unless there is one for the same bytes. "" or the error.
+        std::string BuildTextureFor(const fs::path& file, const std::string& name, fs::path& package)
+        {
+            std::ifstream in(file, std::ios::binary);
+            const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            if (!in.eof() && !in) return "can't read it";
+            constexpr const char* kBuilderVersion = "mirage-texture-package 1";
+            char hash[16];
+            std::snprintf(hash, sizeof hash, "%08x", HashBytes(kBuilderVersion + bytes));
+            package = paths::Dir() / "models" / (name + "_" + hash + ".upk");
+            std::error_code ec;
+            if (fs::is_regular_file(package, ec)) return {};
+            std::lock_guard lock(g_buildLock);
+            UnrealLib::Linker linker;
+            linker.add_search_path(packages::CookedDir(), true);
+            const auto* data = reinterpret_cast<const std::byte *>(bytes.data());
+            std::string error;
+            if (!BuildTexturePackage(linker, std::vector<std::byte>(data, data + bytes.size()), name, package, &error))
+                return error;
+            spdlog::info("Models: texture {} built", package.filename().string());
+            return {};
+        }
+
+        // The object named after `file` in the package `build` makes on a worker for it, built again when `stamp`
+        // changes: nullptr with *pending until built; nullptr and `why` if it can't be built or the engine didn't load it
+        Classes::UObject * Built(const fs::path& file, fs::file_time_type stamp, Classes::UClass* cls,
+                                 const std::function<std::string(const std::string&, fs::path&)>& build,
+                                 std::string* why, bool* pending)
+        {
+            const auto fail = [&](const std::string& reason) -> Classes::UObject *
+            {
+                if (why) *why = reason;
+                return nullptr;
+            };
+            const std::string key = file.string();
+            auto it = g_builds.find(key);
+            if (it != g_builds.end() && it->second.done && it->second.stamp != stamp)
+            {
+                g_builds.erase(it);
+                it = g_builds.end();
+            }
+            if (it == g_builds.end())
+            {
+                Build b;
+                b.stamp = stamp;
+                b.name = Sanitize(file.stem().string());
+                b.result = std::async(std::launch::async, [build, name = b.name]
+                {
+                    std::pair<std::string, fs::path> r;
+                    r.first = build(name, r.second);
+                    return r;
+                });
+                it = g_builds.emplace(key, std::move(b)).first;
+            }
+            Build& b = it->second;
+            if (!b.done)
+            {
+                if (b.result.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+                {
+                    *pending = true;
+                    return nullptr;
+                }
+                auto r = b.result.get();
+                b.error = r.first;
+                b.package = r.second;
+                b.done = true;
+            }
+            if (!b.error.empty()) return fail(file.filename().string() + ": " + b.error);
+            auto& objects = Classes::UObject::GetGlobalObjects();
+            if (b.object && b.slot >= 0 && b.slot < static_cast<int>(objects.Num()) &&
+                objects.GetByIndex(b.slot) == b.object)
+                return b.object;
+            std::string error;
+            b.object = classes::LoadFrom(b.package, b.package.stem().string() + "." + b.name, cls, &error);
+            b.slot = b.object ? game::IndexOf(b.object) : -1;
+            if (!b.object) return fail(file.filename().string() + ": the engine didn't load it: " + error);
+            return b.object;
+        }
     }
 
     Classes::UStaticMesh * MeshOf(const fs::path& file, std::string* why, bool* pending)
@@ -106,50 +186,27 @@ namespace mirage::models
                 " --convert`");
         // Built again when either file changes (BuildFor checks the converted model is the model's)
         const auto stamp = std::max(fs::last_write_time(mmesh, ec), fs::last_write_time(file, ec));
-        const std::string key = file.string();
-        auto it = g_builds.find(key);
-        if (it != g_builds.end() && it->second.done && it->second.stamp != stamp)
+        return static_cast<Classes::UStaticMesh *>(Built(file, stamp, Classes::UStaticMesh::StaticClass(),
+                                                         [file](const std::string& name, fs::path& package)
+                                                         {
+                                                             return BuildFor(file, name, package);
+                                                         }, why, pending));
+    }
+
+    Classes::UTexture2D * TextureOf(const fs::path& file, std::string* why, bool* pending)
+    {
+        std::error_code ec;
+        if (!fs::is_regular_file(file, ec))
         {
-            g_builds.erase(it);
-            it = g_builds.end();
+            if (why) *why = "no image " + file.string();
+            return nullptr;
         }
-        if (it == g_builds.end())
-        {
-            Build b;
-            b.stamp = stamp;
-            b.meshName = Sanitize(file.stem().string());
-            b.result = std::async(std::launch::async, [file, name = b.meshName]
-            {
-                std::pair<std::string, fs::path> r;
-                r.first = BuildFor(file, name, r.second);
-                return r;
-            });
-            it = g_builds.emplace(key, std::move(b)).first;
-        }
-        Build& b = it->second;
-        if (!b.done)
-        {
-            if (b.result.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-            {
-                *pending = true;
-                return nullptr;
-            }
-            auto r = b.result.get();
-            b.error = r.first;
-            b.package = r.second;
-            b.done = true;
-        }
-        if (!b.error.empty()) return fail(file.filename().string() + ": " + b.error);
-        auto& objects = Classes::UObject::GetGlobalObjects();
-        if (b.mesh && b.slot >= 0 && b.slot < static_cast<int>(objects.Num()) && objects.GetByIndex(b.slot) == b.mesh)
-            return b.mesh;
-        std::string error;
-        auto* o = classes::LoadFrom(b.package, b.package.stem().string() + "." + b.meshName,
-                                    Classes::UStaticMesh::StaticClass(), &error);
-        b.mesh = static_cast<Classes::UStaticMesh *>(o);
-        b.slot = b.mesh ? game::IndexOf(b.mesh) : -1;
-        if (!b.mesh) return fail(file.filename().string() + ": the engine didn't load it: " + error);
-        return b.mesh;
+        return static_cast<Classes::UTexture2D *>(Built(file, fs::last_write_time(file, ec),
+                                                        Classes::UTexture2D::StaticClass(),
+                                                        [file](const std::string& name, fs::path& package)
+                                                        {
+                                                            return BuildTextureFor(file, name, package);
+                                                        }, why, pending));
     }
 
     namespace

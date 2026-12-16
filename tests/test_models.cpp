@@ -601,3 +601,56 @@ TEST(Models, SkeletalCopyShowsItsOwnTextures)
     EXPECT_LT(rgba.rgba[1], 50);
     fs::remove_all(out.parent_path());
 }
+
+// Step 51: a mod's image alone as a package holding one Texture2D, stored as a model's textures are
+TEST(Models, BuildsATexturePackage)
+{
+    const fs::path cooked = Cooked();
+    if (cooked.empty()) GTEST_SKIP() << "Mirror's Edge not found";
+    const fs::path dir = fs::temp_directory_path() / "mirage_test_texture";
+    fs::remove_all(dir);
+    const fs::path out = dir / "MirageStripes_1234.upk";
+    // An 8x4 TGA: red on the left half, green on the right
+    std::string tga(18, '\0');
+    tga[2] = 2;
+    tga[12] = 8;
+    tga[14] = 4;
+    tga[16] = 32;
+    tga[17] = 0x28;
+    for (int y = 0; y < 4; ++y)
+        for (int x = 0; x < 8; ++x) tga += x < 4 ? std::string("\x00\x00\xFF\xFF", 4) : std::string("\x00\xFF\x00\xFF", 4);
+    const auto* bytes = reinterpret_cast<const std::byte*>(tga.data());
+    std::string error;
+    {
+        Linker linker;
+        linker.add_search_path(cooked, true);
+        ASSERT_TRUE(mirage::models::BuildTexturePackage(linker, std::vector<std::byte>(bytes, bytes + tga.size()),
+                                                        "Stripes", out, &error)) << error;
+        // Not an image: refused, nothing written
+        const std::vector<std::byte> junk(16, std::byte{7});
+        EXPECT_FALSE(mirage::models::BuildTexturePackage(linker, junk, "Junk", dir / "MirageJunk_1234.upk", &error));
+        EXPECT_FALSE(fs::exists(dir / "MirageJunk_1234.upk"));
+    }
+    Linker linker;
+    linker.add_search_path(cooked, true);
+    linker.add_search_path(dir, false);
+    const Package* p = linker.find_package("MirageStripes_1234");
+    ASSERT_NE(p, nullptr);
+    ASSERT_EQ(p->exports().size(), 1u);
+    const auto e = p->find_export("Stripes");
+    ASSERT_TRUE(e.has_value());
+    EXPECT_EQ(p->class_name(*e), "Texture2D");
+    ReflectionSchema schema(linker);
+    for (const char* name : {"Core", "Engine"})
+        if (const Package* s = linker.find_package(name)) schema.add_package(*s);
+    const Texture2D tex = read_texture2d(linker, {p, *e}, &schema);
+    EXPECT_EQ(tex.size_x, 8);
+    EXPECT_EQ(tex.size_y, 4);
+    EXPECT_EQ(tex.format, PixelFormat::DXT1);
+    EXPECT_EQ(tex.properties.get_bool("NeverStream"), std::optional<bool>(true));
+    ASSERT_EQ(tex.mips.size(), 4u);
+    const Image rgba = decode_pixels(load_mip(*p, tex, 0), tex.format, 8, 4);
+    EXPECT_GT(rgba.rgba[0 * 4 + 0], 200);     // Left: red
+    EXPECT_GT(rgba.rgba[7 * 4 + 1], 200);     // Right: green
+    fs::remove_all(dir);
+}

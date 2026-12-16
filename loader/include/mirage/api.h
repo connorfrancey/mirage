@@ -1234,6 +1234,11 @@ typedef struct MirageApi {
      * material (the log says why). Game thread. */
     int32_t(MIRAGE_CALL* material_assign)(MirageMod* mod, MirageObject* component, int32_t element,
                                           MirageObject* material);
+    /* An image file of the mod ("textures/x.png": PNG, JPEG, TGA, BMP or DDS) as a game Texture2D, for a material
+     * instance's texture parameter. Built the first time in the background: NULL with *pending = 1 until it is ready
+     * (ask again on a later tick), NULL with *pending = 0 when it can't be (the log says why, once). A changed file is
+     * built again. Game thread. */
+    MirageObject*(MIRAGE_CALL* texture_file)(MirageMod* mod, const char* file, int32_t* pending);
 } MirageApi;
 
 #define MIRAGE_SOUND_LOOP 0x1u

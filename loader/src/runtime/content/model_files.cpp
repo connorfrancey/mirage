@@ -608,6 +608,12 @@ namespace mirage::models
                 }
             }
 
+            // A texture export of image `file` (its bytes) named `name`, its colours as stored: the object text naming it
+            std::string AddImage(const std::string& file, const std::string& name)
+            {
+                return AddTexture(file, name, textures::Pixels::AsStored);
+            }
+
         private:
             struct Texture
             {
@@ -676,6 +682,62 @@ namespace mirage::models
             std::vector<Texture> textures_;
         };
     }
+    namespace
+    {
+        // A new package named `packageName`, its summary the game's Engine package's
+        PackageModel NewPackage(const Package& engine, const std::string& packageName)
+        {
+            PackageModel model;
+            model.name = packageName;
+            model.summary = engine.summary();
+            model.summary.package_flags = kPackageFlags;
+            model.summary.name_count = 0;
+            model.summary.export_count = 0;
+            model.summary.import_count = 0;
+            model.summary.generations = {GenerationInfo{}};
+            const std::size_t h = std::hash<std::string>{}(packageName);
+            model.summary.guid = Guid{
+                static_cast<std::uint32_t>(h), static_cast<std::uint32_t>(h >> 16) ^ 0x4D697261u,
+                static_cast<std::uint32_t>(packageName.size()) * 2654435761u, 0x6853654Du
+            };
+            return model;
+        }
+
+        // `bytes` to `out` through a temporary file, so a reader never sees half a package. "" or the error.
+        std::string WriteFile(const std::vector<std::byte>& bytes, const std::filesystem::path& out)
+        {
+            std::error_code ec;
+            std::filesystem::create_directories(out.parent_path(), ec);
+            const std::filesystem::path temp = out.string() + ".tmp";
+            {
+                std::ofstream file(temp, std::ios::binary);
+                file.write(reinterpret_cast<const char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+                if (!file) return "can't write " + temp.string();
+            }
+            std::filesystem::rename(temp, out, ec);
+            return ec ? "can't write " + out.string() + ": " + ec.message() : std::string();
+        }
+
+        // Each export's package offset (`bases`), found by writing the package: inline bulk data stores its own offset,
+        // so `fill` writes the exports' data for the offsets known so far, twice. The package's bytes.
+        std::vector<std::byte> Layout(PackageModel& model, const std::string& packageName,
+                                      const std::function<void(const std::vector<std::uint64_t>&)>& fill)
+        {
+            std::vector<std::byte> bytes;
+            std::vector<std::uint64_t> bases(model.exports.size(), 0);
+            for (int pass = 0; pass < 2; ++pass)
+            {
+                fill(bases);
+                bytes = write_package(model);
+                Package check;
+                check.load_from_memory(std::vector<std::byte>(bytes), packageName);
+                for (std::size_t i = 0; i < bases.size(); ++i)
+                    bases[i] = static_cast<std::uint64_t>(check.exports()[i].serial_offset);
+            }
+            return bytes;
+        }
+    }
+
     bool BuildPackage(UnrealLib::Linker& linker, const MeshData& data, const std::string& meshName,
                       const std::filesystem::path& out,
                       std::string* error, const std::string& defaultMaterial)
@@ -690,19 +752,7 @@ namespace mirage::models
             const Package* engine = linker.find_package("Engine");
             if (!engine) return fail("the game's Engine package wasn't found");
             const std::string packageName = out.stem().string();
-            PackageModel model;
-            model.name = packageName;
-            model.summary = engine->summary();
-            model.summary.package_flags = kPackageFlags;
-            model.summary.name_count = 0;
-            model.summary.export_count = 0;
-            model.summary.import_count = 0;
-            model.summary.generations = {GenerationInfo{}};
-            const std::size_t h = std::hash<std::string>{}(packageName);
-            model.summary.guid = Guid{
-                static_cast<std::uint32_t>(h), static_cast<std::uint32_t>(h >> 16) ^ 0x4D697261u,
-                static_cast<std::uint32_t>(packageName.size()) * 2654435761u, 0x6853654Du
-            };
+            PackageModel model = NewPackage(*engine, packageName);
             const FName none = model.make_name("None");
             (void) model.make_name(packageName);
             const ObjectIndex meshClass = ImportPath(model, "Engine.StaticMesh", "Core", "Class");
@@ -750,10 +800,7 @@ namespace mirage::models
                 BoolProperty(model, "UseSimpleRigidBodyCollision", true)
             });
             const SerializationContext ctx = model.summary.context();
-            // Inline bulk data stores its package offset: written once to learn where each export lands, then again
-            std::vector<std::byte> bytes;
-            std::vector<std::uint64_t> bases(model.exports.size(), 0);
-            for (int pass = 0; pass < 2; ++pass)
+            const std::vector<std::byte> bytes = Layout(model, packageName, [&](const std::vector<std::uint64_t>& bases)
             {
                 auto& meshData = model.export_data[index.export_index()];
                 meshData = meshHeader;
@@ -761,23 +808,44 @@ namespace mirage::models
                     mesh, ctx, bases[index.export_index()] + meshHeader.size());
                 meshData.insert(meshData.end(), payload.begin(), payload.end());
                 own.Write(ctx, bases);
-                bytes = write_package(model);
-                Package check;
-                check.load_from_memory(std::vector<std::byte>(bytes), packageName);
-                for (std::size_t i = 0; i < bases.size(); ++i)
-                    bases[i] = static_cast<std::uint64_t>(check.exports()[i].serial_offset);
-            }
-            std::error_code ec;
-            std::filesystem::create_directories(out.parent_path(), ec);
-            const std::filesystem::path temp = out.string() + ".tmp";
+            });
+            const std::string written = WriteFile(bytes, out);
+            return written.empty() ? true : fail(written);
+        } catch (const std::exception& ex)
+        {
+            return fail(ex.what());
+        }
+    }
+
+    bool BuildTexturePackage(UnrealLib::Linker& linker, const std::vector<std::byte>& image,
+                             const std::string& textureName, const std::filesystem::path& out, std::string* error)
+    {
+        const auto fail = [&](const std::string& why)
+        {
+            if (error) *error = why;
+            return false;
+        };
+        try
+        {
+            const Package* engine = linker.find_package("Engine");
+            if (!engine) return fail("the game's Engine package wasn't found");
+            const std::string packageName = out.stem().string();
+            PackageModel model = NewPackage(*engine, packageName);
+            const FName none = model.make_name("None");
+            (void) model.make_name(packageName);
+            ReflectionSchema schema(linker);
+            for (const char* name: {"Core", "Engine"})
+                if (const Package* p = linker.find_package(name)) schema.add_package(*p);
+            OwnMaterials own(model, linker, schema, none);
+            own.AddImage(std::string(reinterpret_cast<const char *>(image.data()), image.size()), textureName);
+            model.summary.generations.back().net_object_count = static_cast<std::int32_t>(model.exports.size());
+            const SerializationContext ctx = model.summary.context();
+            const std::vector<std::byte> bytes = Layout(model, packageName, [&](const std::vector<std::uint64_t>& bases)
             {
-                std::ofstream file(temp, std::ios::binary);
-                file.write(reinterpret_cast<const char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-                if (!file) return fail("can't write " + temp.string());
-            }
-            std::filesystem::rename(temp, out, ec);
-            if (ec) return fail("can't write " + out.string() + ": " + ec.message());
-            return true;
+                own.Write(ctx, bases);
+            });
+            const std::string written = WriteFile(bytes, out);
+            return written.empty() ? true : fail(written);
         } catch (const std::exception& ex)
         {
             return fail(ex.what());

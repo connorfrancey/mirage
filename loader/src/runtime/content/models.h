@@ -26,6 +26,7 @@
 namespace Classes
 {
     class UStaticMesh;
+    class UTexture2D;
 }
 
 namespace mirage::models
@@ -34,6 +35,12 @@ namespace mirage::models
     // true until it is (ask again on a later tick). nullptr and `why` if there's no converted model, it was converted
     // from another version of the file (its source hash), or it doesn't build or load. Game thread.
     Classes::UStaticMesh * MeshOf(const std::filesystem::path& file, std::string* why, bool* pending);
+
+    // Step 51: image file `file` (a mod's "textures/x.png") as a game Texture2D, its package built on a worker the first
+    // time ("<name>_<hash>.upk" in <mirage>\models\, the hash of the image's bytes: a changed image is a new package)
+    // and loaded by the engine: nullptr with `pending` true until it is. nullptr and `why` if there's no such file or it
+    // isn't an image. Game thread.
+    Classes::UTexture2D * TextureOf(const std::filesystem::path& file, std::string* why, bool* pending);
 
     // Skeletal meshes replaced in memory. A content mod's replacement of a skeletal mesh that is already loaded (Faith's
     // first-person arms, CH_TKY_Crim_Fixer_1P.SK_UpperBody, come with the game's scripts, before Mirage) can't go

@@ -285,6 +285,19 @@ namespace Mirage
             Bridge.Api->material_assign(Handle, component.Handle, element, material.Handle) != 0;
 
         /// <summary>
+        /// An image file of the mod ("textures/x.png") as a game Texture2D, for a material instance's texture parameter.
+        /// Built the first time in the background: not valid with <paramref name="pending"/> true until it is ready (ask
+        /// again on a later tick); not valid with <paramref name="pending"/> false when it can't be. Game thread.
+        /// </summary>
+        public GameObject Texture(string file, out bool pending)
+        {
+            int p = 0;
+            var texture = new GameObject(Bridge.Api->texture_file(Handle, Utf8.Intern(file), &p));
+            pending = p != 0;
+            return texture;
+        }
+
+        /// <summary>
         /// Plays a WAV file of the mod's folder ("sounds/x.wav": PCM, 8 or 16 bit, mono or stereo) at
         /// <paramref name="volume"/> (0 to 1), until <see cref="SoundStop"/> when <paramref name="loop"/>. A handle, or 0
         /// when it can't (the log says why). Stopped when the mod unloads. Any thread.

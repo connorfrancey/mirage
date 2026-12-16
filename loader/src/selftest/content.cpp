@@ -511,6 +511,8 @@ namespace selftest::detail
     // material (mirage.material), points its diffuse at the engine's white texture (mirage.call SetTextureParameterValue)
     // and puts it on the crate in a transaction (mirage.set_material). Facing the crate, the view turns from blue toward
     // white (the level's light is dim and bluish). mirage.revert puts the crate's own material back: the view is blue again.
+    // Then the mod's own image (textures/red.png) through mirage.texture, built into a texture package on a worker, as
+    // another instance's diffuse: the view turns red, and revert brings the blue back.
     void TestMaterials()
     {
         Step &s = Begin("Mirage materials");
@@ -645,6 +647,44 @@ namespace selftest::detail
             if (!blue(after) || !same(before, after))
                 p.Problem("the crate in view isn't its blue again after revert: " + colour(after) + ", was " +
                           colour(before));
+
+            // The mod's own image (tests/mods/profile-lua/textures/red.png, solid red) as the instance's diffuse:
+            // mirage.texture builds it on a worker ("pending" until then), and the crate in view turns red
+            std::string texture;
+            const bool built = WaitFor(60.0, [&]
+            {
+                const mirage::mods::EvalResult r = eval(R"(
+                    local t, state = mirage.texture("textures/red.png")
+                    return t and tostring(t) or (state or "failed"))");
+                texture = r.ok ? r.value : r.error;
+                return texture != "pending";
+            });
+            const mirage::mods::EvalResult red = eval(fmt::format(R"(
+                local c = mirage.find("{1}")
+                local mic = mirage.material(mirage.call(c, "GetMaterial", {{ ElementIndex = 0 }}))
+                local tex = mirage.texture("textures/red.png")
+                if not (mic and tex) then return "no instance or texture" end
+                mirage.call(mic, "SetTextureParameterValue", {{ ParameterName = "{0}", Value = tex }})
+                local ok
+                selftest_texture = mirage.transaction("selftest texture", function() ok = mirage.set_material(c, 0, mic) end)
+                return ok and "assigned" or "not assigned")", mirage::models::kTexturedParameter, fullName));
+            WaitTicks(3);
+            const std::uint32_t reddened = ProbePixel(0.5f, 0.6f);
+            const mirage::mods::EvalResult undone = eval("return mirage.revert(selftest_texture)");
+            WaitTicks(3);
+            const std::uint32_t blueAgain = ProbePixel(0.5f, 0.6f);
+            s.notes.push_back(fmt::format("the mod's texture: {}; its instance {}, the view {}; reverted ({}), the view {}",
+                                          texture, red.ok ? red.value : red.error, colour(reddened),
+                                          undone.ok ? undone.value : undone.error, colour(blueAgain)));
+            const int rr = (reddened >> 16) & 0xFF, rb = reddened & 0xFF;
+            if (!built || texture == "failed" || texture == "nil")
+                p.Problem("the mod's image didn't become a texture: " + texture + " (the log says why)");
+            else if (!red.ok || red.value != "assigned")
+                p.Problem("the mod's textured material wasn't assigned: " + (red.ok ? red.value : red.error));
+            else if (!(rr > rb + 10 && rr >= ((before >> 16) & 0xFF) + 10))
+                p.Problem("the crate in view didn't turn red with the mod's texture: " + colour(reddened));
+            if (!same(before, blueAgain))
+                p.Problem("the crate in view isn't its blue again after the texture's revert: " + colour(blueAgain));
         }
         OnGameThread([&] { mirage::layers::Write("profile-lua", {}, &error); });
         for (const auto &m: mirage::mods::List())

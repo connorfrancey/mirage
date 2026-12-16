@@ -223,6 +223,26 @@ namespace mirage::mods
         return 1;
     }
 
+    // mirage.texture(file): the mod's image ("textures/x.png") as a game Texture2D, or nil and "pending" while it is
+    // built (ask again on a later tick), or nil when it can't be (the log says why)
+    int LuaMod::TextureFn(lua_State* L)
+    {
+        LuaMod& self = Self(L);
+        if (!MIRAGE_API_HAS(self.api_, texture_file)) return
+                luaL_error(L, "mirage.texture: this runtime has no mod textures");
+        int32_t pending = 0;
+        MirageObject* texture = self.api_->texture_file(self.mod_, luaL_checkstring(L, 1), &pending);
+        if (texture)
+        {
+            PushObject(L, texture);
+            return 1;
+        }
+        lua_pushnil(L);
+        if (!pending) return 1;
+        lua_pushstring(L, "pending");
+        return 2;
+    }
+
     // mirage.set_material(component, element, material): `material` (nil: the mesh's own) on a mesh component's element,
     // put back on mirage.revert and unload. true, or false (the log says why)
     int LuaMod::SetMaterialFn(lua_State* L)
@@ -1287,6 +1307,7 @@ namespace mirage::mods
                                       {"force", LuaMod::ForceFn}, {"spawn_prop", LuaMod::SpawnPropFn},
                                       {"spawn", LuaMod::SpawnFn}, {"model", LuaMod::ModelFn},
                                       {"material", LuaMod::MaterialFn}, {"set_material", LuaMod::SetMaterialFn},
+                                      {"texture", LuaMod::TextureFn},
                                       {"collision", LuaMod::CollisionFn}, {"set_collision", LuaMod::SetCollisionFn},
                                       {"trace", LuaMod::TraceFn},
                                       {"camera", LuaMod::CameraFn}, {"world_to_screen", LuaMod::WorldToScreenFn},

@@ -28,6 +28,8 @@
 #include <filesystem>
 #include <functional>
 #include <string>
+#include <vector>
+#include <cstddef>
 
 namespace UnrealLib
 {
@@ -99,6 +101,13 @@ namespace mirage::models
     /// textures of its own (and no game material's name) gets them instead of the original's material, as a static
     /// mesh's do (kTexturedParent, written into the package after the mesh). `linker` has the game's
     /// CookedPC as a search path. False and `error` if it can't be built (a property this can't move between packages).
+    /// An image (PNG, JPEG, TGA, BMP or DDS: what stb reads) as package `out` holding one Texture2D named `textureName`,
+    /// stored the way a model's textures are (DXT1, every mip inline, never streamed). `linker` has the game's packages.
+    /// False and `error` if it can't be built (not an image).
+    bool BuildTexturePackage(UnrealLib::Linker& linker, const std::vector<std::byte>& image,
+                             const std::string& textureName, const std::filesystem::path& out,
+                             std::string* error = nullptr);
+
     bool BuildSkeletalPackage(UnrealLib::Linker& linker, const std::filesystem::path& source, const std::string& meshPath,
                               const MeshData& mesh, const std::filesystem::path& out, std::string* error = nullptr);
 }

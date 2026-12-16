@@ -55,6 +55,7 @@
 #include <set>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <vector>
 
 // A call of a game function, as a mod sees it: one a hook runs in, or one the mod makes
@@ -1500,6 +1501,40 @@ namespace mirage::mods
                 if (told.insert(mod->id + "|" + file).second) spdlog::warn("[mod {}] model {}: {}", mod->id, file, why);
             }
             return mesh ? Handle(mesh) : nullptr;
+        }
+
+        // The mod's file `file`, if it is inside the mod's folder
+        std::optional<std::filesystem::path> ModFile(MirageMod* mod, const char* file)
+        {
+            const std::string_view name(file);
+            const std::filesystem::path root = std::filesystem::path(std::u8string(mod->dir.begin(), mod->dir.end()));
+            const std::filesystem::path path = (root / std::filesystem::path(std::u8string(name.begin(), name.end())))
+                    .lexically_normal();
+            const auto rel = path.lexically_relative(root.lexically_normal());
+            if (rel.empty() || rel.native().starts_with(L"..") || rel.is_absolute()) return std::nullopt;
+            return path;
+        }
+
+        MirageObject * MIRAGE_CALL TextureFile(MirageMod* mod, const char* file, int32_t* pending)
+        {
+            if (pending) *pending = 0;
+            if (!mod || !file || !*file || !game::IsGameThread()) return nullptr;
+            const auto path = ModFile(mod, file);
+            if (!path)
+            {
+                spdlog::warn("[mod {}] texture {}: not a file of the mod's folder (like textures/x.png)", mod->id, file);
+                return nullptr;
+            }
+            std::string why;
+            bool waiting = false;
+            Classes::UTexture2D* texture = models::TextureOf(*path, &why, &waiting);
+            if (pending) *pending = waiting ? 1 : 0;
+            if (!texture && !waiting)
+            {
+                static std::set<std::string> told; // Asked every tick by a mod that keeps trying: said once
+                if (told.insert(mod->id + "|" + file).second) spdlog::warn("[mod {}] texture {}: {}", mod->id, file, why);
+            }
+            return texture ? Handle(texture) : nullptr;
         }
 
         // ---- Materials (step 51) ------------------------------------------------------------------------------------
