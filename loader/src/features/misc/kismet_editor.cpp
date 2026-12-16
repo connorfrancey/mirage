@@ -663,7 +663,13 @@ namespace
 
         void CreateArea()
         {
+            ImFontAtlas* atlas = ImGui::GetIO().Fonts;
+            const int sourcesBefore = atlas->Sources.Size;
             NODE_SYSTEM.Initialize();
+            // VisualNodeSystem gives the atlas its font in a buffer from new[], owned by the atlas: ImGui would free it with
+            // its own allocator (core/imgui/imgui_heap's private heap), not delete[], when the atlas goes (at unload), and
+            // that corrupted the process heap. Kept by us instead: one font, for the rest of the process.
+            for (int i = sourcesBefore; i < atlas->Sources.Size; ++i) atlas->Sources[i].FontDataOwnedByAtlas = false;
             NODE_SYSTEM.AssociateSocketTypeToColor(kFlow, ImColor(120, 200, 120));
             NODE_SYSTEM.AssociateSocketTypeToColor(kVariable, ImColor(170, 150, 210));
             area_ = NODE_SYSTEM.CreateNodeArea();

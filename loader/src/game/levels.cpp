@@ -301,6 +301,7 @@ namespace levels
         {
             if (auto* data = FindGameData())
             {
+                game::GuardOwnerlessTickables();
                 data->QuitToMainMenu();
                 SetMessage("Quitting to main menu");
             }

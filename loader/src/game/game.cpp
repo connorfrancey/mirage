@@ -445,6 +445,13 @@ namespace {
 
     bool HookAt(void* target, void* detour, void** original, const char* what);
 
+    // The game's proximity check of an owned tickable (MirrorsEdge.exe+0xBFA700: reads its owner's flags and target, counts
+    // down a timer). The default object of a class with such a sub-object (a TdVehicle's simulation, once a mod loads
+    // the class) is registered with no owner, and the game's pass over them when a level unloads (quit to the main menu)
+    // read null+0x2ec. Just after `eax = this->Owner`, a no owner gets an owner with no flags set, which the check's
+    // first test returns on (see GuardOwnerlessTickables: a code cave, which stays when Mirage unloads: the game's own
+    // exit runs the pass again).
+
     // Optional hooks: without them the menu works, only the features built on them don't (they say so in the log).
     void HookExtras()
     {
@@ -926,4 +933,53 @@ Classes::UObject* game::Construct(Classes::UClass* cls, Classes::UObject* outer)
                                            Classes::UObject*, void*, Classes::UObject*, void*);
     auto construct = reinterpret_cast<Fn>(mirage::symbols::Find("StaticConstructObject"));
     return construct && cls ? construct(cls, outer, 0, 0, 0, 0, nullptr, nullptr, nullptr, nullptr) : nullptr;
+}
+
+void game::GuardOwnerlessTickables()
+{
+    static bool done = false;
+    if (done) return;
+    done = true;
+    // At a fixed address (the retail MirrorsEdge.exe, as the other game offsets here): checked against its bytes
+    auto* check = reinterpret_cast<std::uint8_t*>(GetModuleHandleW(nullptr)) + 0xBFA700;
+    static constexpr std::uint8_t kPrologue[] = {0x8B, 0x41, 0x40, 0x83, 0xEC, 0x44, 0xF7, 0x80, 0xEC, 0x02};
+    if (std::memcmp(check, kPrologue, sizeof kPrologue) != 0)
+    {
+        spdlog::error("Owned-tickable check not at MirrorsEdge.exe+0xBFA700: quitting to the menu can crash");
+        return;
+    }
+    // `test dword [eax+2ECh], imm32` (10 bytes) at +6 is replaced by a jump to a cave that gives a null eax a zeroed
+    // buffer first, runs the copied instruction and jumps back after it. Not a MirageHook hook: those go when Mirage
+    // unloads, and the game's own exit then runs the unload pass again (its crash is the one this stops).
+    constexpr std::size_t kTestLen = 10;
+    auto* cave = static_cast<std::uint8_t*>(VirtualAlloc(nullptr, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    if (!cave)
+    {
+        spdlog::error("No memory for the owned-tickable guard: quitting to the menu can crash");
+        return;
+    }
+    const std::uint32_t noFlags = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(cave + 0x100)); // Zeroes
+    std::uint8_t* p = cave;
+    *p++ = 0x85; *p++ = 0xC0;                     // test eax, eax
+    *p++ = 0x75; *p++ = 0x05;                     // jnz +5 (over the mov)
+    *p++ = 0xB8; std::memcpy(p, &noFlags, 4); p += 4; // mov eax, noFlags
+    std::memcpy(p, check + 6, kTestLen); p += kTestLen; // The replaced instruction
+    *p++ = 0xE9;
+    const std::int32_t back = static_cast<std::int32_t>(reinterpret_cast<std::intptr_t>(check + 6 + kTestLen) -
+                                                         reinterpret_cast<std::intptr_t>(p + 4));
+    std::memcpy(p, &back, 4);
+    FlushInstructionCache(GetCurrentProcess(), cave, 0x100);
+
+    DWORD old = 0;
+    if (!VirtualProtect(check + 6, 5, PAGE_EXECUTE_READWRITE, &old))
+    {
+        spdlog::error("Could not patch the owned-tickable check: quitting to the menu can crash");
+        return;
+    }
+    const std::int32_t there = static_cast<std::int32_t>(reinterpret_cast<std::intptr_t>(cave) -
+                                                          reinterpret_cast<std::intptr_t>(check + 6 + 5));
+    check[6] = 0xE9;
+    std::memcpy(check + 7, &there, 4);
+    VirtualProtect(check + 6, 5, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), check + 6, 5);
 }

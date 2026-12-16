@@ -793,6 +793,8 @@ namespace mirage::mods
         int32_t MIRAGE_CALL CallInvoke(MirageCall* call)
         {
             if (!call || !call->params || !Alive(call->object)) return 0;
+            // Any mod may quit to the menu; the unload then ticks ownerless defaults (see the guard)
+            if (call->function.ends_with("QuitToMainMenu")) game::GuardOwnerlessTickables();
             std::string error;
             if (call::Call(call->object, *call->params, &error)) return 1;
             spdlog::warn("Mods: call_invoke {}: {}", call->function, error);

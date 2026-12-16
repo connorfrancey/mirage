@@ -134,6 +134,10 @@ namespace game
 	// 1-byte bools where the engine has 4-byte UBOOLs, so it returned an uninitialised stack byte. Game thread.
 	bool IsInState(Classes::UObject* object, const char* state);
 
+	// Before the game unloads a level for the main menu: keeps its proximity check (MirrorsEdge.exe+0xBFA700) from reading a
+	// tickable with no owner, which a class default object has (a mod's vehicle class). Once; game thread.
+	void GuardOwnerlessTickables();
+
 	// Byte pattern scan over MirrorsEdge.exe ('x' = must match, '?' = any byte). nullptr if not found.
 	void* FindPattern(const char* pattern, const char* mask);
 	// The same within [start, start + size) of the executable's image.
