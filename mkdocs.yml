@@ -42,4 +42,5 @@ nav:
       - New UnrealScript classes: mod-classes.md
       - Exporting models: models.md
       - C# mods: csharp-mods.md
+      - Object Inspector: object-inspector.md
   - Contributing: documentation/README.md

@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[2]
 GUIDES = (
     "getting-started.md", "infrastructure.md", "memory.md", "mod-authoring-ai.md", "mod-classes.md", "models.md",
-    "csharp-mods.md",
+    "csharp-mods.md", "object-inspector.md",
     "documentation/cpp.md", "documentation/lua.md", "documentation/sdk.md", "documentation/README.md",
 )
 
