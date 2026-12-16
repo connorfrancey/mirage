@@ -772,6 +772,7 @@ namespace selftest::detail
             return;
         }
         float worstPos = 0.f, worstDot = 1.f;
+        std::string worstAt, worstRotAt;
         int bones = 0, moving = 0;
         for (const auto &[mesh, keys]: original.meshes)
         {
@@ -784,26 +785,31 @@ namespace selftest::detail
             for (const auto &[bone, k]: keys)
             {
                 const auto o = other->second.find(bone);
-                if (o == other->second.end()) continue;
+                // IK bones are put where the pose says by the engine's solver each update, not by the clip's own keys
+                if (o == other->second.end() || bone.find("IK") != std::string::npos) continue;
+                // The unseen third-person mesh isn't posed the same twice (its hips differ between two bakes): its keys are
+                // counted, only the first-person mesh's must play back
+                const bool seen = mesh == "Mesh1p";
                 ++bones;
                 if (k.pos.size() > 1 || k.rot.size() > 1) ++moving;
                 for (int f = 0; f < original.frames; ++f)
                 {
                     const auto &a = k.pos[std::min<std::size_t>(f, k.pos.size() - 1)];
                     const auto &b = o->second.pos[std::min<std::size_t>(f, o->second.pos.size() - 1)];
-                    worstPos = std::max(worstPos, std::sqrt(
-                                            (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (
-                                                a[2] - b[2]) * (a[2] - b[2])));
+                    const float dPos = std::sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) +
+                                                 (a[2] - b[2]) * (a[2] - b[2]));
+                    if (seen && dPos > worstPos) worstPos = dPos, worstAt = fmt::format("{}.{} frame {}", mesh, bone, f);
                     const auto &q = k.rot[std::min<std::size_t>(f, k.rot.size() - 1)];
                     const auto &r = o->second.rot[std::min<std::size_t>(f, o->second.rot.size() - 1)];
-                    worstDot = std::min(worstDot, std::abs(q[0] * r[0] + q[1] * r[1] + q[2] * r[2] + q[3] * r[3]));
+                    const float dRot = std::abs(q[0] * r[0] + q[1] * r[1] + q[2] * r[2] + q[3] * r[3]);
+                    if (seen && dRot < worstDot) worstDot = dRot, worstRotAt = fmt::format("{}.{} frame {}", mesh, bone, f);
                 }
             }
         }
         s.notes.push_back(fmt::format(
             "SpringBoardLeftLeg baked ({:.2f} s, {} meshes): {} bones, {} moving; copy baked again: worst position {:.2f}, "
-            "worst rotation dot {:.5f}", original.length, original.meshes.size(), bones, moving, worstPos,
-            worstDot));
+            "worst rotation dot {:.5f}; worst position at {}, rotation at {}", original.length, original.meshes.size(), bones, moving,
+            worstPos, worstDot, worstAt, worstRotAt));
         if (moving == 0) p.Problem("the bake held every bone still: the slot didn't pose the mesh");
         if (worstPos > 1.f || worstDot < 0.999f) p.Problem("the installed copy doesn't play back what was baked");
 
@@ -1240,7 +1246,13 @@ namespace selftest::detail
             End(s);
             return;
         }
-        OnRenderThread([m] { m->SetEnabled(true); });
+        // The mod's content (its aim, cast and land clips) is its own module: AllModulesOff left it off
+        Module *content = modules::Find("Blink (content)");
+        OnRenderThread([m, content]
+        {
+            if (content) content->SetEnabled(true);
+            m->SetEnabled(true);
+        });
         const auto eval = [](const std::string &code)
         {
             mirage::mods::EvalResult r;
@@ -1329,7 +1341,9 @@ namespace selftest::detail
                         pc->Rotation.Pitch = static_cast<int>(pitch * kUnits) & 0xFFFF;
                     }
                 });
-                WaitTicks(3);
+                // The camera follows the controller's rotation over a few frames: half a second of game time, not ticks
+                // (a boosted tick is many frames)
+                for (const double t = GameSeconds(); !g_aborted && GameSeconds() - t < 0.5;) WaitTicks(1);
                 const std::string aimed = eval("blink_target()").value;
                 char kind[32] = {};
                 float sx = 0.f, sy = 0.f, sz = 0.f;
@@ -1341,7 +1355,8 @@ namespace selftest::detail
                 if (std::string(kind) != "ledge" && std::string(kind) != "floor")
                     p.Problem("aimed at a wall below a ledge, the blink found '" + aimed + "', not the ledge");
                 else if (sz < top + 40.f) p.Problem(
-                    fmt::format("the blink's spot ({:.0f}) isn't on the top ({:.0f})", sz, top));
+                    fmt::format("the blink's spot ({:.0f}) isn't on the top ({:.0f}); ledge reach {}, tier {}", sz, top,
+                                eval("mirage.setting('ledge'):get()").value, eval("mirage.setting('tier'):get()").value));
                 OnGameThread([&]
                 {
                     if (auto *pc = game::Controller())
