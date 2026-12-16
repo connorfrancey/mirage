@@ -729,6 +729,78 @@ namespace selftest::detail
             if (!same(before, blueAfterColour))
                 p.Problem("the crate in view isn't its blue again after the colour's revert: " + colour(blueAfterColour));
 
+            // A render target of the mod's as the diffuse: green while nothing draws into it, then a scene capture
+            // (mirage.scene_capture at the player's eye, looking ahead) draws the level into it and the view leaves the
+            // green. Two 2048x2048 targets more pass the mod's 32 MiB: the second is refused.
+            float eye[3]{};
+            OnGameThread([&]
+            {
+                if (auto *pawn = game::Pawn())
+                {
+                    eye[0] = pawn->Location.X;
+                    eye[1] = pawn->Location.Y;
+                    eye[2] = pawn->Location.Z + pawn->BaseEyeHeight;
+                }
+            });
+            const mirage::mods::EvalResult targeted = eval(fmt::format(R"(
+                selftest_rt = mirage.render_target(256, 256, {{ 0, 1, 0, 1 }})
+                if not selftest_rt then return "no render target" end
+                local c = mirage.find("{1}")
+                local mic = mirage.material(mirage.call(c, "GetMaterial", {{ ElementIndex = 0 }}))
+                mirage.call(mic, "SetTextureParameterValue", {{ ParameterName = "{0}", Value = selftest_rt }})
+                local ok
+                selftest_target = mirage.transaction("selftest render target", function() ok = mirage.set_material(c, 0, mic) end)
+                return ok and "assigned" or "not assigned")", mirage::models::kTexturedParameter, fullName));
+            WaitTicks(5);
+            const std::uint32_t asTarget = ProbePixel(0.5f, 0.6f);
+            const mirage::mods::EvalResult captured = eval(fmt::format(R"(
+                selftest_capture = mirage.transaction("selftest capture", function()
+                    selftest_camera = mirage.scene_capture(selftest_rt, {{ {0}, {1}, {2} }}, {{ pitch = 0, yaw = {3}, roll = 0 }}, 90)
+                end)
+                return selftest_camera and "capturing" or "no camera")", eye[0], eye[1], eye[2], yaw));
+            WaitTicks(10);
+            const std::uint32_t asCapture = ProbePixel(0.5f, 0.6f);
+            const mirage::mods::EvalResult budget = eval(R"(
+                local a = mirage.render_target(2048, 2048)
+                local b = mirage.render_target(2048, 2048)
+                if a then mirage.release(a) end
+                if b then mirage.release(b) end
+                return (a and "first made" or "first refused") .. ", " .. (b and "second made" or "second refused"))");
+            const mirage::mods::EvalResult untargeted = eval(R"(
+                mirage.revert(selftest_target)
+                mirage.revert(selftest_capture)
+                mirage.release(selftest_rt)
+                return "reverted")");
+            WaitTicks(3);
+            s.notes.push_back(fmt::format(
+                "the mod's render target: {}, the view {}; {}, the view {}; budget: {}; {}",
+                targeted.ok ? targeted.value : targeted.error, colour(asTarget),
+                captured.ok ? captured.value : captured.error, colour(asCapture), budget.ok ? budget.value : budget.error,
+                untargeted.ok ? untargeted.value : untargeted.error));
+            const auto differs = [](std::uint32_t a, std::uint32_t b)
+            {
+                for (int shift: {16, 8, 0})
+                    if (std::abs(static_cast<int>((a >> shift) & 0xFF) - static_cast<int>((b >> shift) & 0xFF)) > 20)
+                        return true;
+                return false;
+            };
+            const int tr = (asTarget >> 16) & 0xFF, tg = (asTarget >> 8) & 0xFF, tb = asTarget & 0xFF;
+            if (!targeted.ok || targeted.value != "assigned")
+                p.Problem("the render target material wasn't assigned: " + (targeted.ok ? targeted.value : targeted.error));
+            else
+            {
+                if (!(tg > tr + 10 && tg > tb))
+                    p.Problem("the crate in view isn't green with the render target's clear colour: " + colour(asTarget));
+                if (!captured.ok || captured.value != "capturing")
+                    p.Problem("the scene capture wasn't made: " + (captured.ok ? captured.value : captured.error));
+                else if (!differs(asTarget, asCapture))
+                    p.Problem("the crate in view didn't change once the capture drew into the target: " +
+                              colour(asTarget) + " to " + colour(asCapture));
+            }
+            if (!budget.ok || budget.value != "first made, second refused")
+                p.Problem("the render target budget: " + (budget.ok ? budget.value : budget.error) +
+                          " (expected the first 2048x2048 made, the second refused)");
+
             // The same from data: profile-lua's materials/<map>.toml gives the crate (its level layer entry, by name) an
             // instance of its own material with textures/red.png; the view turns red. The file taken away, the crate's
             // own material is back.

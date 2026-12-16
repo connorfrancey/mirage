@@ -243,6 +243,58 @@ namespace mirage::mods
         return 2;
     }
 
+    // mirage.render_target(width, height, {r, g, b, a}): a render target of the mod's, filled with the colour (default
+    // opaque black) until a scene capture draws into it, or nil (the log says why)
+    int LuaMod::RenderTargetFn(lua_State* L)
+    {
+        LuaMod& self = Self(L);
+        if (!MIRAGE_API_HAS(self.api_, render_target)) return
+                luaL_error(L, "mirage.render_target: this runtime has no mod render targets");
+        const auto width = static_cast<int32_t>(luaL_checkinteger(L, 1));
+        const auto height = static_cast<int32_t>(luaL_checkinteger(L, 2));
+        float clear[4] = {0, 0, 0, 1};
+        const bool coloured = lua_istable(L, 3);
+        if (coloured)
+            for (int i = 0; i < 4; ++i)
+            {
+                lua_rawgeti(L, 3, i + 1);
+                if (lua_isnumber(L, -1)) clear[i] = static_cast<float>(lua_tonumber(L, -1));
+                lua_pop(L, 1);
+            }
+        MirageObject* target = self.api_->render_target(self.mod_, width, height, clear);
+        if (!target) lua_pushnil(L);
+        else PushObject(L, target);
+        return 1;
+    }
+
+    // mirage.scene_capture(target, {x, y, z}, {pitch, yaw, roll}, fov): a camera drawing the level into the render
+    // target (its SceneCapture2DComponent; taken away on revert and unload), or nil (the log says why)
+    int LuaMod::SceneCaptureFn(lua_State* L)
+    {
+        LuaMod& self = Self(L);
+        if (!MIRAGE_API_HAS(self.api_, scene_capture)) return
+                luaL_error(L, "mirage.scene_capture: this runtime has no scene captures");
+        MirageObject* target = CheckObject(L, 1);
+        float at[3];
+        CheckVec(L, 2, at);
+        int32_t rot[3] = {};
+        if (lua_istable(L, 3))
+        {
+            static const char* keys[] = {"pitch", "yaw", "roll"};
+            for (int i = 0; i < 3; ++i)
+            {
+                lua_getfield(L, 3, keys[i]);
+                if (lua_isnumber(L, -1)) rot[i] = static_cast<int32_t>(lua_tointeger(L, -1));
+                lua_pop(L, 1);
+            }
+        }
+        const auto fov = static_cast<float>(luaL_optnumber(L, 4, 0));
+        MirageObject* capture = self.api_->scene_capture(self.mod_, target, at, rot, fov);
+        if (!capture) lua_pushnil(L);
+        else PushObject(L, capture);
+        return 1;
+    }
+
     // mirage.set_material(component, element, material): `material` (nil: the mesh's own) on a mesh component's element,
     // put back on mirage.revert and unload. true, or false (the log says why)
     int LuaMod::SetMaterialFn(lua_State* L)
@@ -1307,7 +1359,8 @@ namespace mirage::mods
                                       {"force", LuaMod::ForceFn}, {"spawn_prop", LuaMod::SpawnPropFn},
                                       {"spawn", LuaMod::SpawnFn}, {"model", LuaMod::ModelFn},
                                       {"material", LuaMod::MaterialFn}, {"set_material", LuaMod::SetMaterialFn},
-                                      {"texture", LuaMod::TextureFn},
+                                      {"texture", LuaMod::TextureFn}, {"render_target", LuaMod::RenderTargetFn},
+                                      {"scene_capture", LuaMod::SceneCaptureFn},
                                       {"collision", LuaMod::CollisionFn}, {"set_collision", LuaMod::SetCollisionFn},
                                       {"trace", LuaMod::TraceFn},
                                       {"camera", LuaMod::CameraFn}, {"world_to_screen", LuaMod::WorldToScreenFn},

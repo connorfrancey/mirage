@@ -1539,6 +1539,86 @@ namespace mirage::mods
             return texture ? Handle(texture) : nullptr;
         }
 
+        // A mod's render targets together, at 4 bytes a texel: 32 MiB (two 2048x2048 targets)
+        constexpr std::uint64_t kRenderTargetBudget = 32ull << 20;
+
+        MirageObject * MIRAGE_CALL RenderTarget(MirageMod* mod, int32_t width, int32_t height, const float* clear)
+        {
+            if (!mod || !game::IsGameThread()) return nullptr;
+            if (width < 1 || height < 1 || width > 2048 || height > 2048)
+            {
+                spdlog::error("[mod {}] render_target {}x{}: each side 1 to 2048", mod->id, width, height);
+                return nullptr;
+            }
+            // The mod's render targets it still keeps (object_keep 0 lets one go, and its bytes with it)
+            std::uint64_t used = 0;
+            for (void* o: mod->kept)
+                if (auto* k = static_cast<Classes::UObject *>(o);
+                    Alive(k) && k->IsA(Classes::UTextureRenderTarget2D::StaticClass()))
+                {
+                    const auto* t = static_cast<Classes::UTextureRenderTarget2D *>(k);
+                    used += static_cast<std::uint64_t>(t->SizeX) * static_cast<std::uint64_t>(t->SizeY) * 4;
+                }
+            const std::uint64_t bytes = static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(height) * 4;
+            if (used + bytes > kRenderTargetBudget)
+            {
+                spdlog::error("[mod {}] render_target {}x{}: over the mod's {} MiB of render targets ({} MiB in use)",
+                              mod->id, width, height, kRenderTargetBudget >> 20, used >> 20);
+                return nullptr;
+            }
+            Classes::UObject* cdo = game::FindByPath("Engine.Default__TextureRenderTarget2D");
+            call::Params create(cdo, "Create");
+            const Classes::FLinearColor colour = clear
+                                                     ? Classes::FLinearColor{clear[0], clear[1], clear[2], clear[3]}
+                                                     : Classes::FLinearColor{0, 0, 0, 1};
+            Classes::UObject* target = nullptr;
+            if (cdo && create.Valid() && create.Set("InSizeX", width) && create.Set("InSizeY", height) &&
+                create.Set("InFormat", static_cast<std::uint8_t>(Classes::EPixelFormat::PF_A8R8G8B8)) &&
+                create.SetRaw("InClearColor", &colour, sizeof colour) && call::Call(cdo, create))
+                create.GetRaw("ReturnValue", &target, sizeof target);
+            if (!target)
+            {
+                spdlog::error("[mod {}] render_target {}x{}: it couldn't be made", mod->id, width, height);
+                return nullptr;
+            }
+            ObjectKeep(mod, Handle(target), 1); // The mod's until it unloads, counted in its budget while kept
+            return Handle(target);
+        }
+
+        // A camera drawing the level into a render target: the engine's capture actors are static (never spawned), so
+        // the SceneCapture2DComponent goes on a spawnable actor with no mesh, recorded like actor_spawn (destroyed on
+        // revert and unload)
+        MirageObject * MIRAGE_CALL SceneCapture(MirageMod* mod, MirageObject* target, const float* location,
+                                                const int32_t* rotation, float fov)
+        {
+            if (!mod || !location || !game::IsGameThread()) return nullptr;
+            Classes::UObject* t = Obj(target);
+            if (!Alive(t) || !t->IsA(Classes::UTextureRenderTarget2D::StaticClass()))
+            {
+                spdlog::error("[mod {}] scene_capture: the target isn't a render target (render_target)", mod->id);
+                return nullptr;
+            }
+            Classes::UObject* holder = Obj(ActorSpawn(mod, "Engine.DynamicSMActor_Spawnable", location, rotation));
+            if (!holder) return nullptr; // actor_spawn said why
+            auto* capture = game::Construct(Classes::USceneCapture2DComponent::StaticClass(), holder);
+            const Classes::FVector at{location[0], location[1], location[2]};
+            const Classes::FRotator rot{rotation ? rotation[0] : 0, rotation ? rotation[1] : 0, rotation ? rotation[2] : 0};
+            call::Params params(capture, "SetCaptureParameters"), attach(holder, "AttachComponent"),
+                    view(capture, "SetView");
+            const bool made = capture && params.Valid() && params.Set("NewTextureTarget", t) &&
+                              params.Set("NewFOV", fov > 0 ? fov : 90.f) && params.Set("NewNearPlane", 10.f) &&
+                              params.Set("NewFarPlane", 0.f) && call::Call(capture, params) && attach.Valid() &&
+                              attach.Set("NewComponent", capture) && call::Call(holder, attach) && view.Valid() &&
+                              view.SetRaw("NewLocation", &at, sizeof at) && view.SetRaw("NewRotation", &rot, sizeof rot) &&
+                              call::Call(capture, view);
+            if (!made)
+            {
+                spdlog::error("[mod {}] scene_capture: the capture couldn't be set up", mod->id);
+                return nullptr;
+            }
+            return Handle(capture);
+        }
+
         // ---- Materials (step 51) ------------------------------------------------------------------------------------
         MirageObject * MIRAGE_CALL MaterialInstance(MirageMod* mod, MirageObject* parent)
         {

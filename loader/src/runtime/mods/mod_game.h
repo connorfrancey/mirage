@@ -117,6 +117,11 @@ namespace mirage::mods::game_api
 
     MirageObject * MIRAGE_CALL TextureFile(MirageMod* mod, const char* file, int32_t* pending);
 
+    MirageObject * MIRAGE_CALL RenderTarget(MirageMod* mod, int32_t width, int32_t height, const float* clear);
+
+    MirageObject * MIRAGE_CALL SceneCapture(MirageMod* mod, MirageObject* target, const float* location,
+                                            const int32_t* rotation, float fov);
+
     int32_t MIRAGE_CALL MaterialAssign(MirageMod* mod, MirageObject* component, int32_t element, MirageObject* material);
 
     int32_t MIRAGE_CALL PhysicsCollisionGet(MirageObject* actor);

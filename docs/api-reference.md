@@ -54,7 +54,7 @@ Every function a mod can call, in `MirageApi`'s order (ABI v1 only grows: entrie
 - [The game's options menu](#the-games-options-menu) (2)
 - [The mod's own 3D lines](#the-mods-own-3d-lines) (1)
 - [The mod's models as meshes](#the-mods-models-as-meshes) (2)
-- [Materials](#materials) (3)
+- [Materials](#materials) (5)
 - [Types](#types)
 
 ## Basics
@@ -1634,6 +1634,22 @@ MirageObject*(MIRAGE_CALL* texture_file)(MirageMod* mod, const char* file, int32
 ```
 
 An image file of the mod ("textures/x.png": PNG, JPEG, TGA, BMP or DDS) as a game Texture2D, for a material instance's texture parameter. Built the first time in the background: NULL with *pending = 1 until it is ready (ask again on a later tick), NULL with *pending = 0 when it can't be (the log says why, once). A changed file is built again. Game thread.
+
+### `render_target`
+
+```c
+MirageObject*(MIRAGE_CALL* render_target)(MirageMod* mod, int32_t width, int32_t height, const float* clear);
+```
+
+A render target of the mod's (TextureRenderTarget2D, A8R8G8B8), `width` x `height` (each 1 to 2048), filled with `clear` (R, G, B, A from 0 to 1; NULL: opaque black) until something draws into it: a SceneCapture2DComponent (SetCaptureParameters) shows a camera's view on it, and a material instance's texture parameter puts it on a mesh. The mod's until it unloads (object_keep 0 lets it go sooner). A mod's render targets together are at most 32 MiB (two 2048x2048): NULL past that, the log says why. Game thread.
+
+### `scene_capture`
+
+```c
+MirageObject*(MIRAGE_CALL* scene_capture)(MirageMod* mod, MirageObject* target, const float* location, const int32_t* rotation, float fov);
+```
+
+A camera at `location` looking along `rotation` (pitch, yaw, roll; NULL: none) with a horizontal field of view of `fov` degrees (0: 90), drawing the level into `target` (a render_target) every frame. Returns its SceneCapture2DComponent: SetView moves it, SetFrameRate slows it. Recorded like actor_spawn: in the open transaction, else in one of its own, so change_revert and the mod's unload take it away. NULL if it can't be made (the log says why). Game thread.
 
 ## Types
 

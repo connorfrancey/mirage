@@ -298,6 +298,31 @@ namespace Mirage
         }
 
         /// <summary>
+        /// A render target of the mod's, <paramref name="width"/> x <paramref name="height"/> (each 1 to 2048), filled
+        /// with the colour (R, G, B, A from 0 to 1; default opaque black) until a scene capture draws into it. A mod's
+        /// render targets together are at most 32 MiB: not valid past that. Game thread.
+        /// </summary>
+        public GameObject RenderTarget(int width, int height, float r = 0, float g = 0, float b = 0, float a = 1)
+        {
+            float* clear = stackalloc float[4] { r, g, b, a };
+            return new GameObject(Bridge.Api->render_target(Handle, width, height, clear));
+        }
+
+        /// <summary>
+        /// A camera drawing the level into <paramref name="target"/> (a <see cref="RenderTarget"/>), at
+        /// (x, y, z) looking along pitch, yaw and roll, with a horizontal field of view of
+        /// <paramref name="fov"/> degrees (0: 90). Returns its SceneCapture2DComponent; taken away on revert and unload.
+        /// Not valid if it can't be made. Game thread.
+        /// </summary>
+        public GameObject SceneCapture(GameObject target, float x, float y, float z, int pitch = 0, int yaw = 0,
+                                       int roll = 0, float fov = 0)
+        {
+            float* at = stackalloc float[3] { x, y, z };
+            int* rot = stackalloc int[3] { pitch, yaw, roll };
+            return new GameObject(Bridge.Api->scene_capture(Handle, target.Handle, at, rot, fov));
+        }
+
+        /// <summary>
         /// Plays a WAV file of the mod's folder ("sounds/x.wav": PCM, 8 or 16 bit, mono or stereo) at
         /// <paramref name="volume"/> (0 to 1), until <see cref="SoundStop"/> when <paramref name="loop"/>. A handle, or 0
         /// when it can't (the log says why). Stopped when the mod unloads. Any thread.
