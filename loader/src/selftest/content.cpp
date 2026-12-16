@@ -8,6 +8,7 @@
 #include "game/uobject.h"
 #include "paths.h"
 #include "render/postfx.h"
+#include "render/texture_upload.h"
 #include "runtime/content/file_redirect.h"
 #include "runtime/content/model_files.h"
 #include "runtime/content/models.h"
@@ -753,6 +754,18 @@ namespace selftest::detail
                 return ok and "assigned" or "not assigned")", mirage::models::kTexturedParameter, fullName));
             WaitTicks(5);
             const std::uint32_t asTarget = ProbePixel(0.5f, 0.6f);
+            // Pixels the mod writes: solid red over the green, uploaded at the next frame
+            const unsigned uploadsBefore = mirage::texture_upload::Counts().uploaded;
+            const mirage::mods::EvalResult painted = eval(R"(
+                return mirage.set_pixels(selftest_rt, 256, 256, string.rep("\0\0\255\255", 256 * 256)) and "written" or "refused")");
+            WaitTicks(5);
+            const std::uint32_t asPixels = ProbePixel(0.5f, 0.6f);
+            // And again, blue: the texture follows each write
+            const mirage::mods::EvalResult repainted = eval(R"(
+                return mirage.set_pixels(selftest_rt, 256, 256, string.rep("\255\0\0\255", 256 * 256)) and "written" or "refused")");
+            WaitTicks(5);
+            const std::uint32_t asBlue = ProbePixel(0.5f, 0.6f);
+            const mirage::texture_upload::Stats uploads = mirage::texture_upload::Counts();
             const mirage::mods::EvalResult captured = eval(fmt::format(R"(
                 selftest_capture = mirage.transaction("selftest capture", function()
                     selftest_camera = mirage.scene_capture(selftest_rt, {{ {0}, {1}, {2} }}, {{ pitch = 0, yaw = {3}, roll = 0 }}, 90)
@@ -773,8 +786,11 @@ namespace selftest::detail
                 return "reverted")");
             WaitTicks(3);
             s.notes.push_back(fmt::format(
-                "the mod's render target: {}, the view {}; {}, the view {}; budget: {}; {}",
+                "the mod's render target: {}, the view {}; its pixels {} ({} uploaded, {} failed), the view {}, then "
+                "blue ({}) {}; {}, the view {}; budget: {}; {}",
                 targeted.ok ? targeted.value : targeted.error, colour(asTarget),
+                painted.ok ? painted.value : painted.error, uploads.uploaded - uploadsBefore, uploads.failed,
+                colour(asPixels), repainted.ok ? repainted.value : repainted.error, colour(asBlue),
                 captured.ok ? captured.value : captured.error, colour(asCapture), budget.ok ? budget.value : budget.error,
                 untargeted.ok ? untargeted.value : untargeted.error));
             const auto differs = [](std::uint32_t a, std::uint32_t b)
@@ -791,11 +807,18 @@ namespace selftest::detail
             {
                 if (!(tg > tr + 10 && tg > tb))
                     p.Problem("the crate in view isn't green with the render target's clear colour: " + colour(asTarget));
+                const int pr = (asPixels >> 16) & 0xFF, pg = (asPixels >> 8) & 0xFF, pb = asPixels & 0xFF;
+                if (!painted.ok || painted.value != "written" || uploads.uploaded == uploadsBefore)
+                    p.Problem("the mod's pixels weren't uploaded: " + (painted.ok ? painted.value : painted.error));
+                else if (!(pr > pg + 10 && pr > pb))
+                    p.Problem("the crate in view didn't turn red with the mod's pixels: " + colour(asPixels));
+                else if (!(static_cast<int>(asBlue & 0xFF) > static_cast<int>((asBlue >> 16) & 0xFF) + 20))
+                    p.Problem("the crate in view didn't follow the mod's second write to blue: " + colour(asBlue));
                 if (!captured.ok || captured.value != "capturing")
                     p.Problem("the scene capture wasn't made: " + (captured.ok ? captured.value : captured.error));
-                else if (!differs(asTarget, asCapture))
+                else if (!differs(asBlue, asCapture))
                     p.Problem("the crate in view didn't change once the capture drew into the target: " +
-                              colour(asTarget) + " to " + colour(asCapture));
+                              colour(asBlue) + " to " + colour(asCapture));
             }
             if (!budget.ok || budget.value != "first made, second refused")
                 p.Problem("the render target budget: " + (budget.ok ? budget.value : budget.error) +

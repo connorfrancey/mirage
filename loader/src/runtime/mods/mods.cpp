@@ -1100,6 +1100,7 @@ namespace mirage::mods
             game_api::MenuSlider, game_api::MenuSliderValue, world::DrawLines, game_api::ModelMesh,
             game_api::PortalClass, game_api::MaterialInstance, game_api::MaterialAssign,
             game_api::TextureFile, game_api::RenderTarget, game_api::SceneCapture,
+            game_api::TexturePixels,
         };
 
         // ---- Loading -----------------------------------------------------------------------------------------------

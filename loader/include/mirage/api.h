@@ -1253,6 +1253,11 @@ typedef struct MirageApi {
      * why). Game thread. */
     MirageObject*(MIRAGE_CALL* scene_capture)(MirageMod* mod, MirageObject* target, const float* location,
                                               const int32_t* rotation, float fov);
+    /* `pixels` (width * height of them, 0xAARRGGBB, rows top first) into `target` (a render_target of that size), shown
+     * from the next frame: a texture the mod updates as often as it likes (each call copies the pixels; the newest
+     * before a frame wins). 1, or 0 when it isn't a render target or the size isn't its (the log says why). Game thread. */
+    int32_t(MIRAGE_CALL* texture_pixels)(MirageMod* mod, MirageObject* target, const uint32_t* pixels, int32_t width,
+                                         int32_t height);
 } MirageApi;
 
 #define MIRAGE_SOUND_LOOP 0x1u

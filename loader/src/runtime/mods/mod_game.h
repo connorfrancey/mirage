@@ -119,6 +119,9 @@ namespace mirage::mods::game_api
 
     MirageObject * MIRAGE_CALL RenderTarget(MirageMod* mod, int32_t width, int32_t height, const float* clear);
 
+    int32_t MIRAGE_CALL TexturePixels(MirageMod* mod, MirageObject* target, const uint32_t* pixels, int32_t width,
+                                      int32_t height);
+
     MirageObject * MIRAGE_CALL SceneCapture(MirageMod* mod, MirageObject* target, const float* location,
                                             const int32_t* rotation, float fov);
 

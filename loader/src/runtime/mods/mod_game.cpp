@@ -25,6 +25,7 @@
 #include "runtime/kismet/kismet.h"
 #include "runtime/kismet/kismet_layers.h"
 #include "runtime/world/material_layers.h"
+#include "render/texture_upload.h"
 #include "runtime/kismet/kismet_trace.h"
 #include "runtime/world/physics.h"
 #include "runtime/world/triggers.h"
@@ -1617,6 +1618,23 @@ namespace mirage::mods
                 return nullptr;
             }
             return Handle(capture);
+        }
+
+        int32_t MIRAGE_CALL TexturePixels(MirageMod* mod, MirageObject* target, const uint32_t* pixels, int32_t width,
+                                          int32_t height)
+        {
+            if (!mod || !pixels || !game::IsGameThread()) return 0;
+            Classes::UObject* t = Obj(target);
+            if (!Alive(t) || !t->IsA(Classes::UTextureRenderTarget2D::StaticClass()))
+                return KismetFail(mod, "texture_pixels", "not a render target (render_target)");
+            auto* rt = static_cast<Classes::UTextureRenderTarget2D *>(t);
+            if (width != rt->SizeX || height != rt->SizeY)
+                return KismetFail(mod, "texture_pixels", fmt::format("{}x{} given, the target is {}x{}", width, height,
+                                                                     rt->SizeX, rt->SizeY));
+            std::vector<std::uint32_t> copy(pixels, pixels + static_cast<std::size_t>(width) * height);
+            if (!texture_upload::Queue(rt, std::move(copy), width, height))
+                return KismetFail(mod, "texture_pixels", "the target has no resource yet");
+            return 1;
         }
 
         // ---- Materials (step 51) ------------------------------------------------------------------------------------

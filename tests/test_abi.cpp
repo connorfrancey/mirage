@@ -208,6 +208,7 @@ MIRAGE_AT(material_assign, 780);
 MIRAGE_AT(texture_file, 784);
 MIRAGE_AT(render_target, 788);
 MIRAGE_AT(scene_capture, 792);
+MIRAGE_AT(texture_pixels, 796);
 static_assert(sizeof(MirageMoveDesc) == 40 && offsetof(MirageMoveDesc, fn) == 12 && offsetof(MirageMoveDesc, anim) == MIRAGE_MOVE_DESC_V1_SIZE);
 static_assert(sizeof(MirageAnimState) == 88 && offsetof(MirageAnimState, position) == 76);
 static_assert(sizeof(MirageMoverDesc) == 44 && offsetof(MirageMoverDesc, scale) == 32);

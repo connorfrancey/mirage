@@ -54,7 +54,7 @@ Every function a mod can call, in `MirageApi`'s order (ABI v1 only grows: entrie
 - [The game's options menu](#the-games-options-menu) (2)
 - [The mod's own 3D lines](#the-mods-own-3d-lines) (1)
 - [The mod's models as meshes](#the-mods-models-as-meshes) (2)
-- [Materials](#materials) (5)
+- [Materials](#materials) (6)
 - [Types](#types)
 
 ## Basics
@@ -1650,6 +1650,14 @@ MirageObject*(MIRAGE_CALL* scene_capture)(MirageMod* mod, MirageObject* target, 
 ```
 
 A camera at `location` looking along `rotation` (pitch, yaw, roll; NULL: none) with a horizontal field of view of `fov` degrees (0: 90), drawing the level into `target` (a render_target) every frame. Returns its SceneCapture2DComponent: SetView moves it, SetFrameRate slows it. Recorded like actor_spawn: in the open transaction, else in one of its own, so change_revert and the mod's unload take it away. NULL if it can't be made (the log says why). Game thread.
+
+### `texture_pixels`
+
+```c
+int32_t(MIRAGE_CALL* texture_pixels)(MirageMod* mod, MirageObject* target, const uint32_t* pixels, int32_t width, int32_t height);
+```
+
+`pixels` (width * height of them, 0xAARRGGBB, rows top first) into `target` (a render_target of that size), shown from the next frame: a texture the mod updates as often as it likes (each call copies the pixels; the newest before a frame wins). 1, or 0 when it isn't a render target or the size isn't its (the log says why). Game thread.
 
 ## Types
 

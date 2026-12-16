@@ -323,6 +323,17 @@ namespace Mirage
         }
 
         /// <summary>
+        /// <paramref name="pixels"/> (width * height of them, 0xAARRGGBB, rows top first) into <paramref name="target"/>
+        /// (a <see cref="RenderTarget"/> of that size), shown from the next frame. False when it isn't a render target of
+        /// that size. Game thread.
+        /// </summary>
+        public bool SetPixels(GameObject target, int width, int height, ReadOnlySpan<uint> pixels)
+        {
+            if (width < 1 || height < 1 || pixels.Length != width * height) return false;
+            fixed (uint* p = pixels) return Bridge.Api->texture_pixels(Handle, target.Handle, p, width, height) != 0;
+        }
+
+        /// <summary>
         /// Plays a WAV file of the mod's folder ("sounds/x.wav": PCM, 8 or 16 bit, mono or stereo) at
         /// <paramref name="volume"/> (0 to 1), until <see cref="SoundStop"/> when <paramref name="loop"/>. A handle, or 0
         /// when it can't (the log says why). Stopped when the mod unloads. Any thread.

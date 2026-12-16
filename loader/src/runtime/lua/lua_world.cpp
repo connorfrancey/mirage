@@ -1,6 +1,9 @@
 // Lua mods: Physics, world queries, triggers, pieces, movers, moves, animation, sound, post-processing, the options menu (runtime/lua/lua_mod.h)
 #include "runtime/lua/lua_mod.h"
 
+#include <cstring>
+#include <vector>
+
 namespace mirage::mods
 {
     // ---- Physics and world queries (step 6): vectors are {x, y, z} (or {1, 2, 3}) -------------------------------------
@@ -292,6 +295,42 @@ namespace mirage::mods
         MirageObject* capture = self.api_->scene_capture(self.mod_, target, at, rot, fov);
         if (!capture) lua_pushnil(L);
         else PushObject(L, capture);
+        return 1;
+    }
+
+    // mirage.set_pixels(target, width, height, pixels): pixels into the mod's render target from the next frame. pixels:
+    // a string of width * height * 4 bytes (B, G, R, A each) or a list of width * height 0xAARRGGBB numbers, rows top
+    // first. true, or false (the log says why)
+    int LuaMod::SetPixelsFn(lua_State* L)
+    {
+        LuaMod& self = Self(L);
+        if (!MIRAGE_API_HAS(self.api_, texture_pixels)) return
+                luaL_error(L, "mirage.set_pixels: this runtime has no texture pixels");
+        MirageObject* target = CheckObject(L, 1);
+        const auto width = static_cast<int32_t>(luaL_checkinteger(L, 2));
+        const auto height = static_cast<int32_t>(luaL_checkinteger(L, 3));
+        if (width < 1 || height < 1 || width > 2048 || height > 2048)
+            return luaL_error(L, "mirage.set_pixels: each side 1 to 2048");
+        const std::size_t count = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+        std::vector<uint32_t> pixels(count);
+        if (lua_type(L, 4) == LUA_TSTRING)
+        {
+            std::size_t size = 0;
+            const char* bytes = lua_tolstring(L, 4, &size);
+            if (size != count * 4) return luaL_error(L, "mirage.set_pixels: %d bytes given, %d wanted",
+                                                     static_cast<int>(size), static_cast<int>(count * 4));
+            std::memcpy(pixels.data(), bytes, size);
+        } else
+        {
+            luaL_checktype(L, 4, LUA_TTABLE);
+            for (std::size_t i = 0; i < count; ++i)
+            {
+                lua_rawgeti(L, 4, static_cast<lua_Integer>(i + 1));
+                pixels[i] = static_cast<uint32_t>(lua_tointeger(L, -1));
+                lua_pop(L, 1);
+            }
+        }
+        lua_pushboolean(L, self.api_->texture_pixels(self.mod_, target, pixels.data(), width, height) != 0);
         return 1;
     }
 
@@ -1360,7 +1399,7 @@ namespace mirage::mods
                                       {"spawn", LuaMod::SpawnFn}, {"model", LuaMod::ModelFn},
                                       {"material", LuaMod::MaterialFn}, {"set_material", LuaMod::SetMaterialFn},
                                       {"texture", LuaMod::TextureFn}, {"render_target", LuaMod::RenderTargetFn},
-                                      {"scene_capture", LuaMod::SceneCaptureFn},
+                                      {"scene_capture", LuaMod::SceneCaptureFn}, {"set_pixels", LuaMod::SetPixelsFn},
                                       {"collision", LuaMod::CollisionFn}, {"set_collision", LuaMod::SetCollisionFn},
                                       {"trace", LuaMod::TraceFn},
                                       {"camera", LuaMod::CameraFn}, {"world_to_screen", LuaMod::WorldToScreenFn},

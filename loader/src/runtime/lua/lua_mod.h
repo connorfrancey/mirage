@@ -416,6 +416,8 @@ namespace mirage::mods
 
         static int SceneCaptureFn(lua_State* L);
 
+        static int SetPixelsFn(lua_State* L);
+
         static int SoundPlayFn(lua_State* L);
 
         static int SoundStopFn(lua_State* L);
