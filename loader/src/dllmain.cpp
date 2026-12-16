@@ -33,6 +33,7 @@
 #include "runtime/classes.h"
 #include "runtime/kismet/kismet.h"
 #include "runtime/kismet/kismet_layers.h"
+#include "runtime/world/material_layers.h"
 #include "runtime/kismet/kismet_trace.h"
 #include "runtime/world/triggers.h"
 #include "runtime/world/pieces.h"
@@ -208,6 +209,7 @@ static void Run(HMODULE module)
                 levelLoaded = true;
                 mirage::layers::OnLevelLoaded();
                 mirage::kismet_layers::OnLevelLoaded();
+                mirage::material_layers::OnLevelLoaded();
                 mirage::kismet_trace::Invalidate();
                 mirage::routes::OnLevelLoaded();
                 mirage::world_events::OnLevelLoaded();
@@ -230,6 +232,7 @@ static void Run(HMODULE module)
                 { PROF_ZONE("world_events::Tick"); mirage::world_events::Tick(); }
                 { PROF_ZONE("layers::Tick"); mirage::layers::Tick(); }
                 { PROF_ZONE("kismet_layers::Tick"); mirage::kismet_layers::Tick(); }
+                { PROF_ZONE("material_layers::Tick"); mirage::material_layers::Tick(); }
                 { PROF_ZONE("kismet_trace::Tick"); mirage::kismet_trace::Tick(); }
                 { PROF_ZONE("triggers::Tick"); mirage::triggers::Tick(); }
                 { PROF_ZONE("pieces::Tick"); mirage::pieces::Tick(); }

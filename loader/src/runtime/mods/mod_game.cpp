@@ -24,6 +24,7 @@
 #include "runtime/engine/inject.h"
 #include "runtime/kismet/kismet.h"
 #include "runtime/kismet/kismet_layers.h"
+#include "runtime/world/material_layers.h"
 #include "runtime/kismet/kismet_trace.h"
 #include "runtime/world/physics.h"
 #include "runtime/world/triggers.h"
@@ -301,6 +302,7 @@ namespace mirage::mods
         {
             layers::Remove(mod.id); // Its level additions (else the next tick sees it unloaded)
             kismet_layers::Remove(mod.id); // Its Kismet layer's edits
+            material_layers::Remove(mod.id); // Its material layer's instances
             kismet_trace::Forget(mod.id);
             triggers::RemoveAll(mod.id); // Its callbacks stop before its code goes (the change log removes them too)
             pieces::RemoveAll(mod.id);

@@ -20,6 +20,7 @@
 #include "runtime/mods/mod_game.h"
 #include "runtime/mods/mods.h"
 #include "runtime/world/layers.h"
+#include "runtime/world/material_layers.h"
 #include "runtime/world/physics.h"
 #include "util/float_util.h"
 
@@ -727,6 +728,48 @@ namespace selftest::detail
             }
             if (!same(before, blueAfterColour))
                 p.Problem("the crate in view isn't its blue again after the colour's revert: " + colour(blueAfterColour));
+
+            // The same from data: profile-lua's materials/<map>.toml gives the crate (its level layer entry, by name) an
+            // instance of its own material with textures/red.png; the view turns red. The file taken away, the crate's
+            // own material is back.
+            std::filesystem::path layerFile;
+            for (const auto &m: mirage::mods::List())
+                if (m.id == "profile-lua") layerFile = m.dir / "materials" / (map + ".toml");
+            std::error_code ec;
+            std::filesystem::create_directories(layerFile.parent_path(), ec);
+            std::ofstream(layerFile) << "[[material]]\nactor = \"MaterialCrate\"\n"
+                    "[material.texture]\n\"" << mirage::models::kTexturedParameter << "\" = \"textures/red.png\"\n";
+            std::vector<mirage::material_layers::Entry> entries;
+            const bool layered = WaitFor(15.0, [&]
+            {
+                OnGameThread([&] { entries = mirage::material_layers::List(); });
+                return !entries.empty();
+            });
+            WaitTicks(3);
+            const std::uint32_t fromData = ProbePixel(0.5f, 0.6f);
+            const std::string dataMaterial = material();
+            std::string listed;
+            for (const auto &e: entries) listed += e.what + (e.problem.empty() ? "" : " (" + e.problem + ")") + "; ";
+            std::filesystem::remove_all(layerFile.parent_path(), ec);
+            WaitFor(10.0, [&]
+            {
+                OnGameThread([&] { entries = mirage::material_layers::List(); });
+                return entries.empty();
+            });
+            WaitTicks(3);
+            const std::uint32_t afterData = ProbePixel(0.5f, 0.6f);
+            const std::string afterDataMaterial = material();
+            s.notes.push_back(fmt::format("materials/{}.toml: {}material '{}', the view {}; taken away: '{}', the view {}",
+                                          map, listed, dataMaterial, colour(fromData), afterDataMaterial,
+                                          colour(afterData)));
+            const int dr = (fromData >> 16) & 0xFF, db = fromData & 0xFF;
+            if (!layered) p.Problem("materials/" + map + ".toml wasn't applied");
+            else if (dataMaterial.find("MaterialInstanceConstant") == std::string::npos || !(dr > db + 10))
+                p.Problem("the crate didn't take the material layer's red instance: '" + dataMaterial + "', the view " +
+                          colour(fromData));
+            if (afterDataMaterial != own || !blue(afterData)) // Blue, a little brighter: the view's exposure drifts
+                p.Problem("the crate isn't its own material again once the layer file is gone: '" + afterDataMaterial +
+                          "', the view " + colour(afterData));
         }
         OnGameThread([&] { mirage::layers::Write("profile-lua", {}, &error); });
         for (const auto &m: mirage::mods::List())
