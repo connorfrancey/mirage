@@ -6,7 +6,8 @@ add_executable(mirage_crashdump src/main.cpp)
 target_compile_definitions(mirage_crashdump PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
 target_link_libraries(mirage_crashdump PRIVATE dbghelp)
 # A known place: the resource that embeds it names the file
-set_target_properties(mirage_crashdump PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/crashdump)
+# $<0:>: no /<Config>/ folder under multi-config generators (Visual Studio); EmbedCrashdump.cmake names this path
+set_target_properties(mirage_crashdump PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/crashdump$<0:>)
 
 if(MSVC)
   target_compile_options(mirage_crashdump PRIVATE /W4 /permissive- /utf-8)
