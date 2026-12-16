@@ -21,11 +21,6 @@
 #include <string>
 #include <vector>
 
-#include "../../../../../../../Program Files (x86)/Microsoft Visual Studio/18/BuildTools/VC/Tools/MSVC/14.52.37025/include/filesystem"
-#include "../../../../../../../Program Files (x86)/Microsoft Visual Studio/18/BuildTools/VC/Tools/MSVC/14.52.37025/include/filesystem"
-#include "../../../../../../../Program Files (x86)/Microsoft Visual Studio/18/BuildTools/VC/Tools/MSVC/14.52.37025/include/filesystem"
-#include "../../../../../../../Program Files (x86)/Microsoft Visual Studio/18/BuildTools/VC/Tools/MSVC/14.52.37025/include/filesystem"
-#include "../../../../../../../Program Files (x86)/Microsoft Visual Studio/18/BuildTools/VC/Tools/MSVC/14.52.37025/include/filesystem"
 
 namespace mirage::compat
 {
