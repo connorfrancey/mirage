@@ -31,8 +31,9 @@ function(mirage_native_mod id)
           PREFIX ""
           OUTPUT_NAME ${id}
           MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
-          RUNTIME_OUTPUT_DIRECTORY ${MIRAGE_NATIVE_MODS_DIR}/${id}
-          LIBRARY_OUTPUT_DIRECTORY ${MIRAGE_NATIVE_MODS_DIR}/${id})
+          # $<0:> keeps multi-config generators (Visual Studio) from adding a /<Config>/ folder: the .rc names this path
+          RUNTIME_OUTPUT_DIRECTORY ${MIRAGE_NATIVE_MODS_DIR}/${id}$<0:>
+          LIBRARY_OUTPUT_DIRECTORY ${MIRAGE_NATIVE_MODS_DIR}/${id}$<0:>)
   if(MSVC)
     target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8)
   endif()
