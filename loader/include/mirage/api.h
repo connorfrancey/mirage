@@ -1225,8 +1225,9 @@ typedef struct MirageApi {
     /* ---- Materials (step 51) */
     /* A new MaterialInstanceConstant of `parent` (a Material or a material instance), the mod's own: kept from the
      * garbage collector until the mod unloads (object_keep). Its parameters are set with its own functions through
-     * call_begin: SetScalarParameterValue, SetVectorParameterValue, SetTextureParameterValue. NULL if `parent` isn't a
-     * material (the log says why). Game thread. */
+     * call_begin: SetScalarParameterValue, SetVectorParameterValue, SetTextureParameterValue. A flat colour of the
+     * mod's choosing: parent EngineMaterials.LevelColorationUnlitMaterial, its vector parameter "Color" (unlit: drawn
+     * as set). NULL if `parent` isn't a material (the log says why). Game thread. */
     MirageObject*(MIRAGE_CALL* material_instance)(MirageMod* mod, MirageObject* parent);
     /* `material` on element `element` of a MeshComponent (NULL: the mesh's own material again). Recorded like an
      * object_set: in the open transaction, else in one of its own, so change_revert and the mod's unload put back the

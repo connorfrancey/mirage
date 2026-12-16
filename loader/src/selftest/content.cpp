@@ -685,6 +685,48 @@ namespace selftest::detail
                 p.Problem("the crate in view didn't turn red with the mod's texture: " + colour(reddened));
             if (!same(before, blueAgain))
                 p.Problem("the crate in view isn't its blue again after the texture's revert: " + colour(blueAgain));
+
+            // A colour the mod sets as it likes: an instance of the engine's unlit colour material
+            // (EngineMaterials.LevelColorationUnlitMaterial, its vector parameter "Color"), set red, then green from Lua;
+            // the view follows it, and revert brings the blue back
+            const mirage::mods::EvalResult tinted = eval(fmt::format(R"(
+                local c = mirage.find("{0}")
+                selftest_tint = mirage.material(mirage.find("Material EngineMaterials.LevelColorationUnlitMaterial"))
+                if not selftest_tint then return "no instance" end
+                mirage.call(selftest_tint, "SetVectorParameterValue", {{ ParameterName = "Color", Value = {{ R = 1, G = 0, B = 0, A = 1 }} }})
+                local ok
+                selftest_colour = mirage.transaction("selftest colour", function() ok = mirage.set_material(c, 0, selftest_tint) end)
+                return ok and "assigned" or "not assigned")", fullName));
+            WaitTicks(3);
+            const std::uint32_t asRed = ProbePixel(0.5f, 0.6f);
+            const mirage::mods::EvalResult green = eval(R"(
+                mirage.call(selftest_tint, "SetVectorParameterValue", { ParameterName = "Color", Value = { R = 0, G = 1, B = 0, A = 1 } })
+                return "set")");
+            WaitTicks(3);
+            const std::uint32_t asGreen = ProbePixel(0.5f, 0.6f);
+            const mirage::mods::EvalResult uncoloured = eval("return mirage.revert(selftest_colour)");
+            WaitTicks(3);
+            const std::uint32_t blueAfterColour = ProbePixel(0.5f, 0.6f);
+            s.notes.push_back(fmt::format(
+                "the colour material: {}, set red the view {}, set green ({}) the view {}; reverted ({}), the view {}",
+                tinted.ok ? tinted.value : tinted.error, colour(asRed), green.ok ? green.value : green.error,
+                colour(asGreen), uncoloured.ok ? uncoloured.value : uncoloured.error, colour(blueAfterColour)));
+            const auto dominant = [](std::uint32_t c, int shift)
+            {
+                const int v = (c >> shift) & 0xFF;
+                for (int other: {16, 8, 0})
+                    if (other != shift && v < static_cast<int>((c >> other) & 0xFF) + 60) return false;
+                return true;
+            };
+            if (!tinted.ok || tinted.value != "assigned")
+                p.Problem("the colour material wasn't assigned: " + (tinted.ok ? tinted.value : tinted.error));
+            else
+            {
+                if (!dominant(asRed, 16)) p.Problem("the crate in view isn't red with Color red: " + colour(asRed));
+                if (!dominant(asGreen, 8)) p.Problem("the crate in view didn't follow Color to green: " + colour(asGreen));
+            }
+            if (!same(before, blueAfterColour))
+                p.Problem("the crate in view isn't its blue again after the colour's revert: " + colour(blueAfterColour));
         }
         OnGameThread([&] { mirage::layers::Write("profile-lua", {}, &error); });
         for (const auto &m: mirage::mods::List())
