@@ -382,13 +382,12 @@ namespace mirage::textures
 
         void Wake()
         {
+            // Shut down: a content change during unload (mods unloading after Shutdown) must not start a worker
+            // nobody joins; it would still be rewriting packages when logging and this DLL go away.
+            if (g_quit) return;
             files::SetPending(true); // Packages opened from now wait for the table this work makes
             g_dirty = true;
-            if (!g_worker.joinable())
-            {
-                g_quit = false;
-                g_worker = std::thread(WorkerMain);
-            }
+            if (!g_worker.joinable()) g_worker = std::thread(WorkerMain);
             g_cv.notify_all();
         }
 
