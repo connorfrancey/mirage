@@ -1,6 +1,7 @@
 #include "runtime/mods/mod_game.h"
 
 #include "game/game.h"
+#include "diag.h"
 #include "game/object_cache.h"
 #include "game/object_query.h"
 #include "game/object_ref.h"
@@ -16,6 +17,7 @@
 #include "runtime/content/class_source.h"
 #include "runtime/classes.h"
 #include "runtime/world/layers.h"
+#include "runtime/world/layer_values.h"
 #include "util/glz_compat.h"
 #include "core/hooking.h"
 #include "runtime/engine/detours.h"
@@ -1663,6 +1665,110 @@ namespace mirage::mods
             }
             ObjectKeep(mod, Handle(mic), 1); // The mod's until it unloads (mod->kept)
             return Handle(mic);
+        }
+
+        // The errors the engine's material compiler left in a material's resources (FMaterial::CompileErrors, a
+        // TArray<FString> after the vtable; the two resources at UMaterial+0x230)
+        std::vector<std::string> CompileErrors(Classes::UMaterial* mat)
+        {
+            struct FStr { const wchar_t* data; int num, max; };
+            struct Errors { FStr* data; int num, max; };
+            std::vector<std::string> out;
+            const auto* resources = reinterpret_cast<const char *const *>(reinterpret_cast<const char *>(mat) + 0x230);
+            for (int slot = 0; slot < 2; ++slot)
+            {
+                if (!resources[slot]) continue;
+                const auto* errors = reinterpret_cast<const Errors *>(resources[slot] + 4);
+                if (!errors->data || errors->num <= 0 || errors->num > 64) continue;
+                for (int i = 0; i < errors->num; ++i)
+                    if (errors->data[i].data && errors->data[i].num > 0)
+                        out.push_back(diag::Narrow(errors->data[i].data));
+            }
+            return out;
+        }
+
+        MirageObject * MIRAGE_CALL MaterialNew(MirageMod* mod, const char* graph)
+        {
+            if (!mod || !graph || !game::IsGameThread()) return nullptr;
+            const auto fail = [&](const std::string& why) -> MirageObject *
+            {
+                spdlog::error("[mod {}] material_new: {}", mod->id, why);
+                return nullptr;
+            };
+            using Compile = void(__thiscall *)(void*, int, int, int);
+            const auto compile = reinterpret_cast<Compile>(symbols::Find("UMaterial::CacheResourceShaders"));
+            const auto* platform = reinterpret_cast<const int *>(symbols::Find("GRHIShaderPlatform"));
+            if (!compile || !platform) return fail("this game's shader compiler wasn't found");
+            toml::value root;
+            try
+            {
+                root = toml::parse_str(graph);
+            } catch (const std::exception& e)
+            {
+                return fail(std::string("the graph isn't TOML: ") + e.what());
+            }
+            Classes::UObject* transient = game::FindByPath("Transient");
+            auto* mat = transient
+                            ? static_cast<Classes::UMaterial *>(game::Construct(Classes::UMaterial::StaticClass(),
+                                                                                 transient))
+                            : nullptr;
+            if (!mat) return fail("the material couldn't be made");
+
+            // Every node first, so links may point forward
+            std::map<std::string, Classes::UObject *> nodes;
+            if (root.contains("nodes"))
+            {
+                if (!root.at("nodes").is_table()) return fail("nodes isn't a table");
+                for (const auto& [name, node]: root.at("nodes").as_table())
+                {
+                    if (!node.is_table() || !node.contains("class") || !node.at("class").is_string())
+                        return fail("node " + name + " has no class");
+                    const std::string cls = node.at("class").as_string();
+                    Classes::UClass* c = Classes::UObject::FindClass("Class Engine." + cls);
+                    Classes::UObject* expr = c ? game::Construct(c, mat) : nullptr;
+                    if (!expr || !expr->IsA(Classes::UMaterialExpression::StaticClass()))
+                        return fail("node " + name + ": " + cls + " isn't a material expression class");
+                    nodes[name] = expr;
+                }
+            }
+            // A string naming a node, on a property with an Expression (an expression or material input), links it
+            const auto set = [&](Classes::UObject* o, const std::string& where, const toml::table& props)
+            {
+                for (const auto& [key, v]: props)
+                {
+                    if (key == "class") continue;
+                    std::string why;
+                    const auto node = v.is_string() ? nodes.find(v.as_string()) : nodes.end();
+                    if (node != nodes.end())
+                    {
+                        const reflect::Value in = reflect::Resolve(o->Class, o, key + ".Expression");
+                        if (!in || !reflect::SetObj(in, node->second))
+                            return fail(where + "." + key + ": not an input"), false;
+                    } else if (!layers::SetValue(o, key, v, &why)) return fail(where + ": " + why), false;
+                }
+                return true;
+            };
+            for (const auto& [name, expr]: nodes)
+                if (!set(expr, name, root.at("nodes").at(name).as_table())) return nullptr;
+            if (root.contains("material"))
+            {
+                if (!root.at("material").is_table()) return fail("material isn't a table");
+                if (!set(mat, "material", root.at("material").as_table())) return nullptr;
+            }
+
+            const auto start = std::chrono::steady_clock::now();
+            compile(mat, *platform, 0, 0);
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).
+                    count();
+            if (const auto errors = CompileErrors(mat); !errors.empty())
+            {
+                std::string text;
+                for (const std::string& e: errors) text += (text.empty() ? "" : "; ") + e;
+                return fail("it didn't compile: " + text);
+            }
+            spdlog::info("[mod {}] material_new: {} compiled in {:.0f} ms", mod->id, mat->GetName(), ms);
+            ObjectKeep(mod, Handle(mat), 1); // The mod's until it unloads (mod->kept)
+            return Handle(mat);
         }
 
         int32_t MIRAGE_CALL MaterialAssign(MirageMod* mod, MirageObject* component, int32_t element,

@@ -207,6 +207,7 @@ namespace Mirage.Native
         public delegate* unmanaged[Cdecl]<void*, int, int, void*, void*> render_target;
         public delegate* unmanaged[Cdecl]<void*, void*, void*, void*, float, void*> scene_capture;
         public delegate* unmanaged[Cdecl]<void*, void*, void*, int, int, int> texture_pixels;
+        public delegate* unmanaged[Cdecl]<void*, byte*, void*> material_new;
     }
 
     [StructLayout(LayoutKind.Sequential)]

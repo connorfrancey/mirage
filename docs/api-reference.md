@@ -54,7 +54,7 @@ Every function a mod can call, in `MirageApi`'s order (ABI v1 only grows: entrie
 - [The game's options menu](#the-games-options-menu) (2)
 - [The mod's own 3D lines](#the-mods-own-3d-lines) (1)
 - [The mod's models as meshes](#the-mods-models-as-meshes) (2)
-- [Materials](#materials) (6)
+- [Materials](#materials) (7)
 - [Types](#types)
 
 ## Basics
@@ -1658,6 +1658,14 @@ int32_t(MIRAGE_CALL* texture_pixels)(MirageMod* mod, MirageObject* target, const
 ```
 
 `pixels` (width * height of them, 0xAARRGGBB, rows top first) into `target` (a render_target of that size), shown from the next frame: a texture the mod updates as often as it likes (each call copies the pixels; the newest before a frame wins). 1, or 0 when it isn't a render target or the size isn't its (the log says why). Game thread.
+
+### `material_new`
+
+```c
+MirageObject*(MIRAGE_CALL* material_new)(MirageMod* mod, const char* graph);
+```
+
+A new Material from a node graph, its shaders compiled by the game. `graph` is TOML: [nodes.<name>] tables, each `class = "MaterialExpression..."` and the node's properties; a [material] table of the Material's own properties. A string naming a node, given to an input (EmissiveColor, or a node's A, B, Input, Coordinate...), links it: [nodes.tint]  class = "MaterialExpressionConstant3Vector"  R = 1.0 [material]    EmissiveColor = "tint"   LightingModel = 2 The mod's own until it unloads; put it on meshes with material_assign. NULL when the graph is wrong or doesn't compile (the log says why). Compiling takes about 50 ms, each call. Game thread.
 
 ## Types
 

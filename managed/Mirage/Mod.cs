@@ -278,6 +278,16 @@ namespace Mirage
             new GameObject(Bridge.Api->material_instance(Handle, parent.Handle));
 
         /// <summary>
+        /// A new Material from a node graph in TOML: <c>[nodes.&lt;name&gt;]</c> tables (<c>class = "MaterialExpression..."</c>
+        /// and the node's properties) and a <c>[material]</c> table; a string naming a node, given to an input
+        /// (EmissiveColor, a node's A, B, Input...), links it. Its shaders are compiled by the game (about 50 ms, each
+        /// call). The mod's own until it unloads. Not valid when the graph is wrong or doesn't compile (the log says
+        /// why). Game thread.
+        /// </summary>
+        public GameObject MaterialNew(string graph) =>
+            Utf8.With(graph, g => new GameObject(Bridge.Api->material_new(Handle, (byte*)g)));
+
+        /// <summary>
         /// <paramref name="material"/> (default: the mesh's own) on element <paramref name="element"/> of a mesh component,
         /// put back on revert and when the mod unloads. False when it can't (the log says why). Game thread.
         /// </summary>

@@ -129,3 +129,19 @@ kind = "code"
 # UObject::IncrementalPurgeGarbage(UBOOL bUseTimeLimit, FLOAT TimeLimit), __cdecl (VA 0x0112f9d0, verified in Ghidra).
 pattern = "55 8B EC 83 E4 F8 83 EC 14 83 3D ?? ?? ?? ?? 00 53 56 57 0F 84 B9 02 00 00 B8 01 00 00 00 A3 ?? ?? ?? ?? A3 ?? ?? ?? ?? 8D 44 24 10 50 FF 15 ?? ?? ?? ?? DF 6C 24 10 8B 3D ?? ?? ?? ?? 33 DB 39"
 description = "UE3 incremental garbage purge slice (destroys unreachable UObjects)"
+
+["UMaterial::CacheResourceShaders"]
+kind = "code"
+# UMaterial::CacheResourceShaders(EShaderPlatform, UBOOL bFlush, UBOOL bForceAllPlatforms), __thiscall (VA 0x00e7a430):
+# compiles the material's shaders (local shader cache) or falls back to the default material. Found from its call in the
+# special-material loader (VA 0x00afd700), right after the bUsedAsSpecialEngineMaterial flag (0x228 bit 0x10) is set.
+pattern = "09 88 28 02 00 00 8B 0E 6A 01 E8 ?? ?? ?? ?? 8B 0D ?? ?? ?? ?? 6A 00 6A 00 51 8B 0E E8"
+resolve = ["offset 28", "rel32 1"]
+description = "Compiles a material's shaders (material_new)"
+
+[GRHIShaderPlatform]
+kind = "data"
+# The same call site: the platform it passes (0 = PC D3D SM3)
+pattern = "09 88 28 02 00 00 8B 0E 6A 01 E8 ?? ?? ?? ?? 8B 0D ?? ?? ?? ?? 6A 00 6A 00 51 8B 0E E8"
+resolve = ["offset 17", "deref"]
+description = "The shader platform the game draws with (EShaderPlatform)"

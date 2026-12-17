@@ -212,6 +212,19 @@ namespace mirage::mods
         return 2;
     }
 
+    // mirage.material_new(graph): a new Material from a node graph (TOML text, see material_new in mirage/api.h), the
+    // mod's own until it unloads, or nil when it's wrong or doesn't compile (the log says why)
+    int LuaMod::MaterialNewFn(lua_State* L)
+    {
+        LuaMod& self = Self(L);
+        if (!MIRAGE_API_HAS(self.api_, material_new)) return
+                luaL_error(L, "mirage.material_new: this runtime has no new materials");
+        MirageObject* m = self.api_->material_new(self.mod_, luaL_checkstring(L, 1));
+        if (m) PushObject(L, m);
+        else lua_pushnil(L);
+        return 1;
+    }
+
     // mirage.material(parent): a new MaterialInstanceConstant of the material `parent`, the mod's own until it unloads,
     // or nil. Its parameters are set with mirage.call (SetScalarParameterValue, SetVectorParameterValue,
     // SetTextureParameterValue)
@@ -1400,6 +1413,7 @@ namespace mirage::mods
                                       {"material", LuaMod::MaterialFn}, {"set_material", LuaMod::SetMaterialFn},
                                       {"texture", LuaMod::TextureFn}, {"render_target", LuaMod::RenderTargetFn},
                                       {"scene_capture", LuaMod::SceneCaptureFn}, {"set_pixels", LuaMod::SetPixelsFn},
+                                      {"material_new", LuaMod::MaterialNewFn},
                                       {"collision", LuaMod::CollisionFn}, {"set_collision", LuaMod::SetCollisionFn},
                                       {"trace", LuaMod::TraceFn},
                                       {"camera", LuaMod::CameraFn}, {"world_to_screen", LuaMod::WorldToScreenFn},

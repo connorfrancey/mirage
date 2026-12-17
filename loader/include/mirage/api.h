@@ -1258,6 +1258,14 @@ typedef struct MirageApi {
      * before a frame wins). 1, or 0 when it isn't a render target or the size isn't its (the log says why). Game thread. */
     int32_t(MIRAGE_CALL* texture_pixels)(MirageMod* mod, MirageObject* target, const uint32_t* pixels, int32_t width,
                                          int32_t height);
+    /* A new Material from a node graph, its shaders compiled by the game. `graph` is TOML: [nodes.<name>] tables, each `class = "MaterialExpression..."` and the node's
+     * properties; a [material] table of the Material's own properties. A string naming a node, given to an input
+     * (EmissiveColor, or a node's A, B, Input, Coordinate...), links it:
+     *   [nodes.tint]  class = "MaterialExpressionConstant3Vector"  R = 1.0
+     *   [material]    EmissiveColor = "tint"   LightingModel = 2
+     * The mod's own until it unloads; put it on meshes with material_assign. NULL when the graph is wrong or doesn't
+     * compile (the log says why). Compiling takes about 50 ms, each call. Game thread. */
+    MirageObject*(MIRAGE_CALL* material_new)(MirageMod* mod, const char* graph);
 } MirageApi;
 
 #define MIRAGE_SOUND_LOOP 0x1u

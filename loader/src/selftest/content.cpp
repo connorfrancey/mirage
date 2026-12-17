@@ -9,6 +9,7 @@
 #include "paths.h"
 #include "render/postfx.h"
 #include "render/texture_upload.h"
+#include "runtime/classes.h"
 #include "runtime/content/file_redirect.h"
 #include "runtime/content/model_files.h"
 #include "runtime/content/models.h"
@@ -28,6 +29,9 @@
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <chrono>
+#include <cstring>
+#include <thread>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -823,6 +827,93 @@ namespace selftest::detail
             if (!budget.ok || budget.value != "first made, second refused")
                 p.Problem("the render target budget: " + (budget.ok ? budget.value : budget.error) +
                           " (expected the first 2048x2048 made, the second refused)");
+
+            // Step 52: a material of the mod's own (material_new): magenta, its red pulsing with time (Time -> Sine,
+            // + (1, 1, 1), times the colour, on Emissive, unlit; this engine pads a scalar meeting a vector with zeros, so
+            // the sine reaches red only), its shaders compiled by the engine. On the crate the view is magenta and its red
+            // changes from one moment to the next. Made again, it compiles again; a graph with a
+            // node missing its inputs, or an unknown class, gives nil.
+            const std::string graph = R"(
+                [nodes.time]
+                class = "MaterialExpressionTime"
+                [nodes.wave]
+                class = "MaterialExpressionSine"
+                Input = "time"
+                Period = 1.5
+                [nodes.one]
+                class = "MaterialExpressionConstant3Vector"
+                R = 1.0
+                G = 1.0
+                B = 1.0
+                [nodes.lift]
+                class = "MaterialExpressionAdd"
+                A = "wave"
+                B = "one"
+                [nodes.tint]
+                class = "MaterialExpressionConstant3Vector"
+                R = 0.5
+                B = 0.5
+                [nodes.glow]
+                class = "MaterialExpressionMultiply"
+                A = "tint"
+                B = "lift"
+                [material]
+                EmissiveColor = "glow"
+                LightingModel = 2
+            )";
+            const auto timed = [&](const std::string &code, double &ms)
+            {
+                const auto start = std::chrono::steady_clock::now();
+                mirage::mods::EvalResult r = eval(code);
+                ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+                return r;
+            };
+            double firstMs = 0, againMs = 0;
+            const mirage::mods::EvalResult fresh = timed(fmt::format(R"(
+                selftest_glow = mirage.material_new([=[{1}]=])
+                if not selftest_glow then return "not made" end
+                local c = mirage.find("{0}")
+                local ok
+                selftest_shader = mirage.transaction("selftest shader", function() ok = mirage.set_material(c, 0, selftest_glow) end)
+                return ok and "assigned" or "not assigned")", fullName, graph), firstMs);
+            std::uint32_t glows[4]{};
+            for (std::uint32_t &g: glows)
+            {
+                WaitTicks(2);
+                g = ProbePixel(0.5f, 0.6f);
+                std::this_thread::sleep_for(std::chrono::milliseconds(350));
+            }
+            const mirage::mods::EvalResult again =
+                    timed(fmt::format("return mirage.material_new([=[{}]=]) and 'made' or 'not made'", graph), againMs);
+            const mirage::mods::EvalResult broken = eval(R"(
+                local a = mirage.material_new('[nodes.m]\nclass = "MaterialExpressionMultiply"\n[material]\nEmissiveColor = "m"')
+                local b = mirage.material_new('[nodes.x]\nclass = "MaterialExpressionNoSuchThing"')
+                return (a and "unlinked made" or "unlinked refused") .. ", " .. (b and "unknown made" or "unknown refused"))");
+            eval("mirage.revert(selftest_shader)");
+            WaitTicks(3);
+            int lo = 255, hi = 0;
+            bool magenta = true;
+            std::string seen;
+            for (const std::uint32_t g: glows)
+            {
+                const int r = (g >> 16) & 0xFF, gr = (g >> 8) & 0xFF, b = g & 0xFF;
+                lo = std::min(lo, r);
+                hi = std::max(hi, r);
+                if (!(b > gr + 60)) magenta = false; // Blue held, red with the sine
+                seen += (seen.empty() ? "" : ", ") + colour(g);
+            }
+            s.notes.push_back(fmt::format("material_new: {} ({:.0f} ms), the view {}; again {} ({:.0f} ms); {}",
+                                          fresh.ok ? fresh.value : fresh.error, firstMs, seen,
+                                          again.ok ? again.value : again.error, againMs,
+                                          broken.ok ? broken.value : broken.error));
+            if (!fresh.ok || fresh.value != "assigned")
+                p.Problem("the mod's new material wasn't made or assigned: " + (fresh.ok ? fresh.value : fresh.error));
+            else if (!magenta || hi - lo < 25)
+                p.Problem("the crate in view isn't the new material's pulsing magenta: " + seen);
+            if (!again.ok || again.value != "made")
+                p.Problem("the new material wasn't made a second time: " + (again.ok ? again.value : again.error));
+            if (!broken.ok || broken.value != "unlinked refused, unknown refused")
+                p.Problem("broken graphs: " + (broken.ok ? broken.value : broken.error) + " (expected both refused)");
 
             // The same from data: profile-lua's materials/<map>.toml gives the crate (its level layer entry, by name) an
             // instance of its own material with textures/red.png; the view turns red. The file taken away, the crate's
