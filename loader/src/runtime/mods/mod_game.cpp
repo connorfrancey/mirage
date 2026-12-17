@@ -1756,6 +1756,23 @@ namespace mirage::mods
                 if (!set(mat, "material", root.at("material").as_table())) return nullptr;
             }
 
+            // The engine keeps shader maps by the material's Id (FMaterial+0x54, a GUID) in memory and in its local
+            // shader cache, saved to disk as it changes. An Id from the graph's text makes the same graph reuse its
+            // shaders, this session or the next; a fresh material would get a random one and compile every time.
+            // The two resources (SM3, SM2) at UMaterial+0x230, made by AllocateResource (vtable +0x14C) as the
+            // compile would.
+            std::uint64_t id[2] = {14695981039346656037ull, 0x6d6972616765ull}; // FNV-1a, two seeds
+            for (std::uint64_t& h: id)
+                for (const char* c = graph; *c; ++c) h = (h ^ static_cast<unsigned char>(*c)) * 1099511628211ull;
+            auto** resources = reinterpret_cast<void**>(reinterpret_cast<char *>(mat) + 0x230);
+            using Allocate = void*(__thiscall *)(void*);
+            const auto allocate = (*reinterpret_cast<Allocate**>(mat))[0x14C / 4];
+            for (int slot = 0; slot < 2; ++slot)
+            {
+                if (!resources[slot]) resources[slot] = allocate(mat);
+                if (resources[slot]) std::memcpy(static_cast<char *>(resources[slot]) + 0x54, id, sizeof id);
+            }
+
             const auto start = std::chrono::steady_clock::now();
             compile(mat, *platform, 0, 0);
             const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).

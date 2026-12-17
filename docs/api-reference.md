@@ -1665,7 +1665,7 @@ int32_t(MIRAGE_CALL* texture_pixels)(MirageMod* mod, MirageObject* target, const
 MirageObject*(MIRAGE_CALL* material_new)(MirageMod* mod, const char* graph);
 ```
 
-A new Material from a node graph, its shaders compiled by the game. `graph` is TOML: [nodes.<name>] tables, each `class = "MaterialExpression..."` and the node's properties; a [material] table of the Material's own properties. A string naming a node, given to an input (EmissiveColor, or a node's A, B, Input, Coordinate...), links it: [nodes.tint]  class = "MaterialExpressionConstant3Vector"  R = 1.0 [material]    EmissiveColor = "tint"   LightingModel = 2 The mod's own until it unloads; put it on meshes with material_assign. NULL when the graph is wrong or doesn't compile (the log says why). Compiling takes about 50 ms, each call. Game thread.
+A new Material from a node graph, its shaders compiled by the game. `graph` is TOML: [nodes.<name>] tables, each `class = "MaterialExpression..."` and the node's properties; a [material] table of the Material's own properties. A string naming a node, given to an input (EmissiveColor, or a node's A, B, Input, Coordinate...), links it: [nodes.tint]  class = "MaterialExpressionConstant3Vector"  R = 1.0 [material]    EmissiveColor = "tint"   LightingModel = 2 The mod's own until it unloads; put it on meshes with material_assign. NULL when the graph is wrong or doesn't compile (the log says why). Compiling takes about 50 ms the first time; the same graph again (this session or a later one) reuses the shaders the game cached. Game thread.
 
 ## Types
 

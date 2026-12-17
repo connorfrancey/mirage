@@ -1264,7 +1264,8 @@ typedef struct MirageApi {
      *   [nodes.tint]  class = "MaterialExpressionConstant3Vector"  R = 1.0
      *   [material]    EmissiveColor = "tint"   LightingModel = 2
      * The mod's own until it unloads; put it on meshes with material_assign. NULL when the graph is wrong or doesn't
-     * compile (the log says why). Compiling takes about 50 ms, each call. Game thread. */
+     * compile (the log says why). Compiling takes about 50 ms the first time; the same graph again (this session or a
+     * later one) reuses the shaders the game cached. Game thread. */
     MirageObject*(MIRAGE_CALL* material_new)(MirageMod* mod, const char* graph);
 } MirageApi;
 

@@ -831,8 +831,8 @@ namespace selftest::detail
             // Step 52: a material of the mod's own (material_new): magenta, its red pulsing with time (Time -> Sine,
             // + (1, 1, 1), times the colour, on Emissive, unlit; this engine pads a scalar meeting a vector with zeros, so
             // the sine reaches red only), its shaders compiled by the engine. On the crate the view is magenta and its red
-            // changes from one moment to the next. Made again, it compiles again; a graph with a
-            // node missing its inputs, or an unknown class, gives nil.
+            // changes from one moment to the next. Made again, the engine's shader cache has it (the Id comes from the graph),
+            // so nothing compiles; a graph with a node missing its inputs, or an unknown class, gives nil.
             const std::string graph = R"(
                 [nodes.time]
                 class = "MaterialExpressionTime"
@@ -876,15 +876,25 @@ namespace selftest::detail
                 local ok
                 selftest_shader = mirage.transaction("selftest shader", function() ok = mirage.set_material(c, 0, selftest_glow) end)
                 return ok and "assigned" or "not assigned")", fullName, graph), firstMs);
-            std::uint32_t glows[4]{};
+            std::uint32_t glows[6]{};
             for (std::uint32_t &g: glows)
             {
                 WaitTicks(2);
                 g = ProbePixel(0.5f, 0.6f);
-                std::this_thread::sleep_for(std::chrono::milliseconds(350));
+                std::this_thread::sleep_for(std::chrono::milliseconds(500));
             }
-            const mirage::mods::EvalResult again =
-                    timed(fmt::format("return mirage.material_new([=[{}]=]) and 'made' or 'not made'", graph), againMs);
+            // An eval waits for a game tick, so an empty one is the baseline the second compile is measured against
+            // (the least of three each: an eval lands anywhere in a tick, a compile costs 50 ms)
+            double tickMs = 1e9;
+            mirage::mods::EvalResult again;
+            for (int i = 0; i < 3; ++i)
+            {
+                double ms = 0;
+                timed("return 'made'", ms);
+                tickMs = std::min(tickMs, ms);
+                again = timed(fmt::format("return mirage.material_new([=[{}]=]) and 'made' or 'not made'", graph), ms);
+                againMs = i ? std::min(againMs, ms) : ms;
+            }
             const mirage::mods::EvalResult broken = eval(R"(
                 local a = mirage.material_new('[nodes.m]\nclass = "MaterialExpressionMultiply"\n[material]\nEmissiveColor = "m"')
                 local b = mirage.material_new('[nodes.x]\nclass = "MaterialExpressionNoSuchThing"')
@@ -902,9 +912,9 @@ namespace selftest::detail
                 if (!(b > gr + 60)) magenta = false; // Blue held, red with the sine
                 seen += (seen.empty() ? "" : ", ") + colour(g);
             }
-            s.notes.push_back(fmt::format("material_new: {} ({:.0f} ms), the view {}; again {} ({:.0f} ms); {}",
+            s.notes.push_back(fmt::format("material_new: {} ({:.0f} ms), the view {}; again {} ({:.0f} ms, an empty eval {:.0f}); {}",
                                           fresh.ok ? fresh.value : fresh.error, firstMs, seen,
-                                          again.ok ? again.value : again.error, againMs,
+                                          again.ok ? again.value : again.error, againMs, tickMs,
                                           broken.ok ? broken.value : broken.error));
             if (!fresh.ok || fresh.value != "assigned")
                 p.Problem("the mod's new material wasn't made or assigned: " + (fresh.ok ? fresh.value : fresh.error));
@@ -912,6 +922,9 @@ namespace selftest::detail
                 p.Problem("the crate in view isn't the new material's pulsing magenta: " + seen);
             if (!again.ok || again.value != "made")
                 p.Problem("the new material wasn't made a second time: " + (again.ok ? again.value : again.error));
+            else if (againMs - tickMs > 30)
+                p.Problem(fmt::format("the same graph again took {:.0f} ms over an empty eval's {:.0f}: its shaders "
+                                      "weren't reused", againMs - tickMs, tickMs));
             if (!broken.ok || broken.value != "unlinked refused, unknown refused")
                 p.Problem("broken graphs: " + (broken.ok ? broken.value : broken.error) + " (expected both refused)");
 
