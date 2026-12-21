@@ -7,6 +7,7 @@
 #include "runtime/content/load_progress.h"
 #include "core/setting.h"
 #include "theme.h"
+#include "walkthrough.h"
 
 #include <Windows.h>
 #include <algorithm>
@@ -26,6 +27,8 @@ namespace
     }
 
     ImU32 U32(ImVec4 c) { return ImGui::ColorConvertFloat4ToU32(c); }
+    bool g_firstRowShown = false; // This frame's first module row was reported to the walkthrough
+    const char *g_scrolledTo = nullptr; // The walkthrough's module the list last scrolled to
     void Approach(float &v, float target, float dt) { v += (target - v) * std::min(1.f, dt * 14.f); }
 
     void DrawSettings(Module &m, float w)
@@ -143,6 +146,18 @@ namespace
             dl->AddRectFilled(s0, s1, U32(Mix(Mix(tc.rowBg, hoverTint, 0.45f), tc.accent, m.anim)), r);
             const float kx = s0.x + r + (switchW - 2.f * r) * m.anim;
             dl->AddCircleFilled({kx, s0.y + r}, r - 2.5f, U32(Mix(tc.textDim, tc.textActive, m.anim)));
+        }
+
+        if (!g_firstRowShown)
+        {
+            walkthrough::Anchor(walkthrough::Part::FirstModule, p, {p.x + w, p.y + h});
+            g_firstRowShown = true;
+        }
+        if (const char *shown = walkthrough::ShownModule(); shown && m.Name() == shown)
+        {
+            walkthrough::Anchor(walkthrough::Part::Module, p, {p.x + w, p.y + h});
+            if (g_scrolledTo != shown) ImGui::SetScrollHereY(0.3f);
+            g_scrolledTo = shown;
         }
 
         if (m.expanded) DrawSettings(m, w);
@@ -275,6 +290,15 @@ namespace
             std::lock_guard lock(g_testColumnLock);
             testCategory = g_testColumn;
         }
+        g_firstRowShown = false;
+        if (const char *shown = walkthrough::ShownModule()) // The walkthrough's note about a module: show its category
+        {
+            if (const Module *m = modules::Find(shown); m && g_category != m->Tab())
+            {
+                g_category = m->Tab();
+                g_search[0] = '\0';
+            }
+        }
         for (const auto &tab: modules::Tabs())
         {
             if (!HasVisibleModules(*tab)) continue;
@@ -302,6 +326,7 @@ namespace
         const bool searchChanged = ImGui::InputTextWithHint("##search", "Search modules and settings (Ctrl+F)",
                                                             g_search, sizeof g_search,
                                                             ImGuiInputTextFlags_EscapeClearsAll);
+        walkthrough::Anchor(walkthrough::Part::Search, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
 
         const float sidebar = std::clamp(ImGui::GetContentRegionAvail().x * 0.26f, 88.f, 160.f);
         if (ImGui::BeginChild("##categories", {sidebar, 0.f}, ImGuiChildFlags_Borders))
@@ -321,6 +346,7 @@ namespace
             }
         }
         ImGui::EndChild();
+        walkthrough::Anchor(walkthrough::Part::Categories, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
         ImGui::SameLine();
 
         const modules::Tab *shown = test ? test : g_search[0] ? nullptr : active;
@@ -400,9 +426,11 @@ void gui::Render()
             std::clamp(pos.y, viewport->WorkPos.y, viewport->WorkPos.y + std::max(0.f, viewport->WorkSize.y - size.y))
         };
         if (clamped.x != pos.x || clamped.y != pos.y) ImGui::SetWindowPos(clamped);
+        walkthrough::Anchor(walkthrough::Part::Window, clamped, {clamped.x + size.x, clamped.y + size.y});
         DrawBrowser(ImGui::GetIO().DeltaTime);
     }
     ImGui::End();
+    walkthrough::Draw();
     theme::End();
 
 

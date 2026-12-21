@@ -484,6 +484,7 @@ namespace selftest
                 {"Mirage custom move", &TestCustomMove, false},
                 {"Mirage animation", &TestAnimation, false},
                 {"Mirage animation browser", &TestAnimationBrowser, false},
+                {"Mirage walkthrough", &TestWalkthrough, false},
                 {"Mirage custom animation", &TestCustomAnimation, false},
                 {"Mirage conflicts", &TestConflicts, false},
                 {"Mirage safe mode", &TestSafeMode, false},

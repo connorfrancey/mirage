@@ -198,6 +198,7 @@ namespace selftest::detail
     void TestCustomMove();
     void TestAnimation();
     void TestAnimationBrowser();
+    void TestWalkthrough();
     void TestCustomAnimation();
     void TestVehicles();
     void TestGrapple();

@@ -3,6 +3,7 @@
 #include "core/setting.h"
 #include "paths.h"
 #include "theme.h"
+#include "walkthrough.h"
 #include "util/glz_compat.h"
 
 #include <Windows.h>
@@ -60,6 +61,7 @@ namespace
 
         json root = jc::new_object();
         root["theme"] = theme::Current();
+        root["walkthroughDone"] = walkthrough::Done();
         root["modules"] = std::move(mods);
         return jc::dump(root, true) + '\n';
     }
@@ -110,6 +112,7 @@ bool config::Load()
 
         if (const json &t = jc::member(root, "theme"); t.is_string())
             theme::Apply(t.get<std::string>());
+        walkthrough::SetDone(jc::value(root, "walkthroughDone", false));
 
         const json &mods = jc::member(root, "modules");
         if (!mods.is_object()) return true;

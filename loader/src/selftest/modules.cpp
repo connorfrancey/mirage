@@ -8,6 +8,7 @@
 #include "hooks.h"
 #include "paths.h"
 #include "util/glz_compat.h"
+#include "walkthrough.h"
 
 #if MIRAGE_GAME
 #include "game/game.h"
@@ -705,6 +706,50 @@ namespace selftest::detail
         OnRenderThread([&] { for (Module *m: mods) if (!m->IsAction()) m->SetEnabled(false); });
         WaitTicks(3);
         p.Check(g_options.ticks * 4, true);
+        End(s);
+    }
+
+    // The first-run walkthrough (walkthrough.cpp): every note this build has is drawn beside its own part of the menu
+    // (the search box, the categories, a module's row), not the menu window standing in for a part it could not find,
+    // and Continue on the last note finishes it. Puts back the menu's visibility and whether the player had finished it.
+    void TestWalkthrough()
+    {
+        Step &s = Begin("Mirage walkthrough");
+        Probe p(s);
+        bool wasVisible = true, wasDone = true;
+        int steps = 0;
+        OnRenderThread([&]
+        {
+            wasVisible = gui::visible;
+            wasDone = walkthrough::Done();
+            gui::visible = true;
+            walkthrough::Start(true);
+            steps = walkthrough::Steps();
+        });
+        if (steps < 5) p.Problem(fmt::format("{} notes; the menu's own five are always there", steps));
+        for (int i = 0; i < steps && !g_aborted; ++i)
+        {
+            int at = -1;
+            bool onPart = false;
+            WaitFor(3.0, [&]
+            {
+                OnRenderThread([&] { at = walkthrough::Step(); onPart = walkthrough::OnItsPart(); });
+                return at == i && onPart;
+            });
+            if (at != i) p.Problem(fmt::format("note {}: the walkthrough is at {}", i + 1, at));
+            else if (!onPart) p.Problem(fmt::format("note {} of {}: its part of the menu was not drawn", i + 1, steps));
+            OnRenderThread([] { walkthrough::Continue(); });
+        }
+        bool done = false;
+        OnRenderThread([&] { done = walkthrough::Done() && walkthrough::Step() == -1; });
+        if (!done) p.Problem("Continue on the last note did not finish the walkthrough");
+        s.notes.push_back(fmt::format("{} notes", steps));
+        OnRenderThread([&]
+        {
+            walkthrough::SetDone(wasDone);
+            gui::visible = wasVisible;
+        });
+        p.Check(1, true);
         End(s);
     }
 } // namespace selftest::detail
